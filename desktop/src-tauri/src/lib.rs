@@ -35,3 +35,18 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod tests {
+    /// 앱 버전은 함께 번들하는 CLI 버전과 같아야 한다 (업데이트 확인이 같은 릴리즈 태그와 비교)
+    #[test]
+    fn desktop_version_matches_cli_version() {
+        let root = include_str!("../../../Cargo.toml");
+        let cli = root
+            .lines()
+            .find_map(|l| l.strip_prefix("version = \""))
+            .and_then(|v| v.strip_suffix('"'))
+            .expect("루트 Cargo.toml 에 version 없음");
+        assert_eq!(env!("CARGO_PKG_VERSION"), cli);
+    }
+}

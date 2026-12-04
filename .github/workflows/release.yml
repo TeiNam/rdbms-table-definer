@@ -70,6 +70,18 @@ jobs:
           ' Cargo.toml > Cargo.toml.new
           mv Cargo.toml.new Cargo.toml
           cargo update -p td-export
+          # 데스크톱 앱 버전도 CLI 와 같은 번호로 (업데이트 확인이 같은 릴리즈 태그와 비교한다)
+          awk -v v="${{ steps.bump.outputs.new_version }}" '
+            BEGIN { updated = 0 }
+            /^version[[:space:]]*=/ && !updated { print "version = \"" v "\""; updated = 1; next }
+            { print }
+          ' desktop/src-tauri/Cargo.toml > desktop/src-tauri/Cargo.toml.new
+          mv desktop/src-tauri/Cargo.toml.new desktop/src-tauri/Cargo.toml
+          awk -v v="${{ steps.bump.outputs.new_version }}" '
+            prev == "name = \"td-export-desktop\"" && /^version = / { print "version = \"" v "\""; prev = $0; next }
+            { print; prev = $0 }
+          ' desktop/src-tauri/Cargo.lock > desktop/src-tauri/Cargo.lock.new
+          mv desktop/src-tauri/Cargo.lock.new desktop/src-tauri/Cargo.lock
 
       - name: Configure git identity
         run: |
@@ -78,7 +90,7 @@ jobs:
 
       - name: Commit, tag, push
         run: |
-          git add Cargo.toml Cargo.lock
+          git add Cargo.toml Cargo.lock desktop/src-tauri/Cargo.toml desktop/src-tauri/Cargo.lock
           git commit -m "chore(release): ${{ steps.bump.outputs.new_version }}"
           git tag -a "${{ steps.bump.outputs.new_tag }}" -m "Release ${{ steps.bump.outputs.new_version }}"
           git push origin HEAD:main --follow-tags

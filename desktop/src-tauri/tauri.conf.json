@@ -1,7 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Table Definer",
-  "version": "0.1.0",
   "identifier": "dev.teinam.td-export",
   "build": {
     "frontendDist": "../ui",
