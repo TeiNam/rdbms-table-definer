@@ -223,6 +223,17 @@
         <fieldset class="ssh-fields" id="ssh-fields" hidden>
           <legend data-i18n="editor.sshLegend">SSH 터널</legend>
           <p class="help" data-i18n="editor.sshHelp">터널을 쓰면 위의 Endpoint·Port는 bastion에서 보이는 DB 주소입니다.</p>
+          <div class="segmented" role="radiogroup" aria-label="SSH 설정 방식" data-i18n-attr="aria-label:editor.sshMode">
+            <label><input type="radio" name="sshMode" value="manual" checked /><span data-i18n="editor.sshModeManual">직접 입력</span></label>
+            <label><input type="radio" name="sshMode" value="saved" id="ssh-mode-saved" /><span data-i18n="editor.sshModeSaved">저장된 접속</span></label>
+          </div>
+          <div class="field" id="ssh-saved" hidden>
+            <label for="f-ssh-conn" data-i18n="editor.sshConn">SSH 접속</label>
+            <select id="f-ssh-conn" aria-describedby="f-ssh-conn-error"></select>
+            <p class="error" id="f-ssh-conn-error"></p>
+          </div>
+          <p class="help" id="ssh-no-saved" hidden data-i18n="editor.sshNoSaved"></p>
+          <div class="ssh-manual" id="ssh-manual">
           <div class="grid-3">
             <div class="field">
               <label for="f-ssh-host" data-i18n="editor.sshHost">SSH 호스트</label>
@@ -260,6 +271,13 @@
             <label for="f-ssh-secret" id="f-ssh-secret-label">SSH 비밀번호</label>
             <input id="f-ssh-secret" type="password" autocomplete="new-password" aria-describedby="f-ssh-secret-help" />
             <p class="help" id="f-ssh-secret-help">키체인에 저장됩니다.</p>
+          </div>
+          <div class="row saveas-row">
+            <button type="button" class="btn" id="btn-ssh-saveas" data-i18n="editor.sshSaveAsConn">새 SSH 접속으로 저장</button>
+            <input id="f-ssh-saveas-name" hidden aria-label="SSH 접속 이름" data-i18n-attr="aria-label:editor.sshSaveAsName;placeholder:editor.sshSaveAsName" autocomplete="off" />
+            <button type="button" class="btn btn-accent" id="btn-ssh-saveas-ok" hidden data-i18n="editor.sshSaveAsOk">저장</button>
+          </div>
+          <p class="error" id="f-ssh-saveas-error"></p>
           </div>
           <div class="field">
             <span class="label" id="ssh-port-label" data-i18n="editor.sshLocalPort">로컬 포트</span>
@@ -302,6 +320,97 @@
           <button type="submit" form="profile-form" class="btn btn-accent" id="btn-save">
             <svg class="icon" aria-hidden="true"><use href="#i-save" /></svg><span data-i18n="editor.save">저장</span>
           </button>
+        </div>
+      </footer>
+    </dialog>
+
+    <!-- SSH 접속 관리 팝업: 메뉴 "SSH 접속 관리…" -->
+    <dialog id="ssh-dialog" class="dialog ssh-dialog" aria-labelledby="ssh-dialog-title">
+      <header class="dialog-head">
+        <h2 id="ssh-dialog-title" data-i18n="ssh.title">SSH 접속 관리</h2>
+        <button type="button" class="btn" id="btn-ssh-add">
+          <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg><span data-i18n="ssh.add">추가</span>
+        </button>
+      </header>
+      <div class="dialog-body" id="ssh-list-view">
+        <div class="table-wrap">
+          <table class="profiles" id="ssh-table">
+            <thead>
+              <tr>
+                <th data-i18n="ssh.colName">이름</th>
+                <th data-i18n="ssh.colHost">호스트</th>
+                <th class="col-port" data-i18n="ssh.colPort">포트</th>
+                <th data-i18n="ssh.colUser">사용자</th>
+                <th data-i18n="ssh.colAuth">인증</th>
+                <th data-i18n="ssh.colUsed">사용 중</th>
+                <th class="col-edit"><span class="sr-only" data-i18n="ssh.edit">편집</span></th>
+              </tr>
+            </thead>
+            <tbody id="ssh-rows"></tbody>
+          </table>
+          <p class="empty" id="ssh-empty" data-i18n="ssh.empty">저장된 SSH 접속이 없습니다.</p>
+        </div>
+      </div>
+      <form class="dialog-body" id="ssh-form" hidden novalidate>
+        <h3 class="subhead" id="ssh-form-title"></h3>
+        <div class="error-summary" id="ssh-error-summary" role="alert" tabindex="-1" hidden></div>
+        <div class="field">
+          <label for="s-name" data-i18n="ssh.name">이름</label>
+          <input id="s-name" aria-describedby="s-name-error" autocomplete="off" />
+          <p class="error" id="s-name-error"></p>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label for="s-host" data-i18n="editor.sshHost">SSH 호스트</label>
+            <input id="s-host" class="mono" data-i18n-attr="placeholder:editor.sshHostPh" aria-describedby="s-host-error" autocomplete="off" spellcheck="false" />
+            <p class="error" id="s-host-error"></p>
+          </div>
+          <div class="field">
+            <label for="s-port" data-i18n="editor.sshPort">SSH 포트</label>
+            <input id="s-port" class="mono" inputmode="numeric" placeholder="22" aria-describedby="s-port-error" />
+            <p class="error" id="s-port-error"></p>
+          </div>
+          <div class="field">
+            <label for="s-user" data-i18n="editor.sshUser">SSH 사용자</label>
+            <input id="s-user" class="mono" data-i18n-attr="placeholder:editor.sshUserPh" aria-describedby="s-user-error" autocomplete="off" spellcheck="false" />
+            <p class="error" id="s-user-error"></p>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label" id="s-auth-label" data-i18n="editor.sshAuth">인증</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="s-auth-label">
+            <label><input type="radio" name="sAuth" value="agent" checked /><span data-i18n="editor.sshAuthAgent">ssh-agent·config</span></label>
+            <label><input type="radio" name="sAuth" value="keyFile" /><span data-i18n="editor.sshAuthKey">키 파일</span></label>
+            <label><input type="radio" name="sAuth" value="password" /><span data-i18n="editor.sshAuthPassword">비밀번호</span></label>
+          </div>
+        </div>
+        <div class="field" id="s-key-field" hidden>
+          <label for="s-key" data-i18n="editor.sshKeyFile">키 파일</label>
+          <div class="row">
+            <input id="s-key" class="mono" readonly aria-describedby="s-key-error" />
+            <button type="button" class="btn" id="btn-s-key" data-i18n="run.choose">선택</button>
+          </div>
+          <p class="error" id="s-key-error"></p>
+        </div>
+        <div class="field" id="s-secret-field" hidden>
+          <label for="s-secret" id="s-secret-label"></label>
+          <input id="s-secret" type="password" autocomplete="new-password" aria-describedby="s-secret-help" />
+          <p class="help" id="s-secret-help"></p>
+        </div>
+        <p class="help" id="s-in-use" hidden></p>
+      </form>
+      <footer class="dialog-foot">
+        <div class="row">
+          <button type="button" class="btn btn-danger" id="btn-s-delete" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-trash" /></svg><span data-i18n="ssh.delete">삭제</span>
+          </button>
+        </div>
+        <div class="row">
+          <button type="button" class="btn" id="btn-s-back" hidden data-i18n="ssh.back">목록으로</button>
+          <button type="button" class="btn btn-accent" id="btn-s-save" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-save" /></svg><span data-i18n="editor.save">저장</span>
+          </button>
+          <button type="button" class="btn" id="btn-ssh-close" data-i18n="ssh.close">닫기</button>
         </div>
       </footer>
     </dialog>

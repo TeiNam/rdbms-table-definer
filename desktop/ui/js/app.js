@@ -6,6 +6,7 @@ import { bindList, renderList } from "./list.js";
 import { initEditor, openEditor } from "./editor.js";
 import { initRunner, runBatch } from "./runner.js";
 import { initSettings, openSettings } from "./settings.js";
+import { initSshConnections, openSshConnections, reloadConnections } from "./ssh-connections.js";
 
 const { invoke } = tauri.core;
 const dialog = tauri.dialog;
@@ -72,10 +73,12 @@ async function init() {
   });
   subscribe(render);
   bindList();
-  initEditor(onProfilesChanged);
+  initEditor(onProfilesChanged, (sshConnections) => setState({ sshConnections }));
+  initSshConnections();
   initRunner();
   await initSettings(settings);
   tauri.event.listen("menu://settings", onMenu(openSettings));
+  tauri.event.listen("menu://ssh-connections", onMenu(openSshConnections));
   $("btn-new").addEventListener("click", () => openEditor(null));
   $("btn-output-dir").addEventListener("click", chooseOutputDir);
   $("btn-run-selected").addEventListener("click", () => runBatch(getState().selectedIds));
@@ -84,6 +87,7 @@ async function init() {
   const outputDir = await tauri.path.downloadDir().catch(() => "");
   try {
     setState({ profiles: await invoke("list_profiles"), outputDir });
+    await reloadConnections();
   } catch (err) {
     setState({ outputDir });
     showLoadError(err);

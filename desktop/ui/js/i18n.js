@@ -311,7 +311,7 @@ const DICT = {
     "ssh.colUser": "User",
     "ssh.colAuth": "Auth",
     "ssh.colUsed": "Used by",
-    "ssh.usedCount": "{n} profiles",
+    "ssh.usedCount": "{n} profile(s)",
     "ssh.edit": "Edit",
     "ssh.editTitleNew": "New SSH connection",
     "ssh.editTitleEdit": "Edit SSH connection",

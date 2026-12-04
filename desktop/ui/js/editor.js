@@ -20,6 +20,7 @@ const form = $("profile-form");
 // 팝업 안 상태 (불변 객체 교체)
 let ed = Object.freeze({ editingId: null, dbTab: "mysql", tags: [], clearPassword: false, snapshot: "" });
 let onChanged = () => {};
+let onConnectionsChanged = () => {};
 
 function setEd(patch) {
   ed = Object.freeze({ ...ed, ...patch });
@@ -85,10 +86,32 @@ const sshManual = () => sshOn() && !sshSaved();
 const sshAuth = () => form.querySelector('input[name="sshAuth"]:checked').value;
 const sshFixedPort = () => form.querySelector('input[name="sshLocalPort"]:checked').value === "fixed";
 
+/** 저장된 SSH 접속 선택 목록 — 0개면 "저장된 접속"을 못 고르게 한다 */
+function renderConnOptions() {
+  const conns = getState().sshConnections ?? [];
+  const select = $("f-ssh-conn");
+  const keep = select.value;
+  select.replaceChildren(
+    ...conns.map((c) => {
+      const o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = `${c.name} — ${c.host}`;
+      return o;
+    }),
+  );
+  if (conns.some((c) => c.id === keep)) select.value = keep;
+  $("ssh-mode-saved").disabled = conns.length === 0;
+  $("ssh-no-saved").hidden = conns.length > 0 || !sshOn();
+  if (conns.length === 0 && sshSaved()) form.querySelector('input[name="sshMode"][value="manual"]').checked = true;
+}
+
 function syncSshFields() {
   const on = sshOn();
   const auth = sshAuth();
+  renderConnOptions();
   $("ssh-fields").hidden = !on;
+  $("ssh-saved").hidden = !sshSaved();
+  $("ssh-manual").hidden = !sshManual();
   $("ssh-key-field").hidden = auth !== "keyFile";
   $("ssh-secret-field").hidden = auth === "agent";
   $("f-ssh-secret-label").textContent = SECRET_LABEL[auth] ? t(SECRET_LABEL[auth]) : "";
@@ -105,6 +128,44 @@ function syncSshFields() {
   }
   note.hidden = !on || !note.textContent;
   if (!on) note.textContent = "";
+}
+
+/** 직접 입력한 값을 저장된 SSH 접속으로 올리고, 이 프로필이 그 접속을 가리키게 바꾼다 */
+async function saveAsConnection() {
+  const nameInput = $("f-ssh-saveas-name");
+  const okBtn = $("btn-ssh-saveas-ok");
+  if (nameInput.hidden) {
+    nameInput.hidden = false;
+    okBtn.hidden = false;
+    nameInput.value = "";
+    nameInput.focus();
+    return;
+  }
+  $("f-ssh-saveas-error").textContent = "";
+  const errors = ["f-ssh-host", "f-ssh-port", "f-ssh-user", "f-ssh-key"].map(validateField).filter(Boolean);
+  const name = nameInput.value.trim();
+  if (!name) errors.push({ message: t("err.sshConnName") });
+  if (errors.length) {
+    $("f-ssh-saveas-error").textContent = errors.map((e) => e.message).join(" · ");
+    return;
+  }
+  const manual = readSsh();
+  const secret = $("f-ssh-secret").value;
+  try {
+    const conn = await invoke("save_ssh_connection", {
+      connection: { id: "", name, host: manual.host, port: manual.port, user: manual.user, auth: manual.auth, keyFile: manual.keyFile },
+      password: secret ? { kind: "set", value: secret } : { kind: "keep" },
+    });
+    $("f-ssh-secret").value = "";
+    onConnectionsChanged(await invoke("list_ssh_connections"));
+    nameInput.hidden = true;
+    okBtn.hidden = true;
+    form.querySelector('input[name="sshMode"][value="saved"]').checked = true;
+    syncSshFields();
+    $("f-ssh-conn").value = conn.id;
+  } catch (err) {
+    $("f-ssh-saveas-error").textContent = String(err);
+  }
 }
 
 async function chooseKeyFile() {
@@ -128,6 +189,7 @@ const RULES = {
   "f-ssh-port": (v) => (sshManual() ? portError(v, t("label.sshPort")) : ""),
   "f-ssh-user": (v) => (sshManual() && v.trim().startsWith("-") ? t("err.sshUserDash") : ""),
   "f-ssh-key": (v) => (sshManual() && sshAuth() === "keyFile" && !v ? t("err.sshKey") : ""),
+  "f-ssh-conn": (v) => (sshSaved() && !v ? t("err.sshConn") : ""),
   "f-ssh-local-port": (v) => {
     if (!sshOn() || !sshFixedPort()) return "";
     return v.trim() ? portError(v, t("label.localPort")) : t("err.localPortRequired");
@@ -239,13 +301,22 @@ function readForm() {
     sslCa: f.sslCa.value || null,
     skipDefiner: !isPg && f.skipDefiner.checked, // MySQL 전용
     tags: ed.tags,
-    ssh: sshOn() ? readSsh() : null,
+    ssh: sshManual() ? readSsh() : null,
+    sshLink: sshSaved() ? readLink() : null,
   };
+}
+
+function readLocalPort() {
+  const local = $("f-ssh-local-port").value.trim();
+  return sshFixedPort() && local ? Number(local) : null;
+}
+
+function readLink() {
+  return { connectionId: $("f-ssh-conn").value, localPort: readLocalPort() };
 }
 
 function readSsh() {
   const port = $("f-ssh-port").value.trim();
-  const local = $("f-ssh-local-port").value.trim();
   const auth = sshAuth();
   return {
     host: $("f-ssh-host").value.trim(),
@@ -253,7 +324,7 @@ function readSsh() {
     user: $("f-ssh-user").value.trim() || null,
     auth,
     keyFile: auth === "keyFile" ? $("f-ssh-key").value || null : null,
-    localPort: sshFixedPort() && local ? Number(local) : null,
+    localPort: readLocalPort(),
   };
 }
 
@@ -273,21 +344,35 @@ function syncSslFields() {
   if (!verify) $("f-sslca").value = "";
 }
 
-function fillSsh(t) {
-  $("f-ssh-enabled").checked = Boolean(t);
+function fillLocalPort(localPort) {
+  form.querySelector(`input[name="sshLocalPort"][value="${localPort ? "fixed" : "auto"}"]`).checked = true;
+  $("f-ssh-local-port").value = localPort ?? "";
+}
+
+function fillSsh(t, link) {
+  $("f-ssh-enabled").checked = Boolean(t || link);
+  form.querySelector(`input[name="sshMode"][value="${link ? "saved" : "manual"}"]`).checked = true;
+  if (link) {
+    renderConnOptions();
+    $("f-ssh-conn").value = link.connectionId;
+    fillLocalPort(link.localPort);
+    return;
+  }
   if (!t) return;
   $("f-ssh-host").value = t.host;
   $("f-ssh-port").value = t.port ?? "";
   $("f-ssh-user").value = t.user ?? "";
   form.querySelector(`input[name="sshAuth"][value="${t.auth}"]`).checked = true;
   $("f-ssh-key").value = t.keyFile ?? "";
-  form.querySelector(`input[name="sshLocalPort"][value="${t.localPort ? "fixed" : "auto"}"]`).checked = true;
-  $("f-ssh-local-port").value = t.localPort ?? "";
+  fillLocalPort(t.localPort);
 }
 
 function fillForm(p) {
   form.reset();
   $("f-tag-input").value = "";
+  $("f-ssh-saveas-name").hidden = true;
+  $("btn-ssh-saveas-ok").hidden = true;
+  $("f-ssh-saveas-error").textContent = "";
   $("f-sslmode-note").textContent = "";
   clearErrors();
   if (p) {
@@ -303,7 +388,7 @@ function fillForm(p) {
     f.sslMode.value = p.sslMode ?? "";
     f.sslCa.value = p.sslCa ?? "";
     f.skipDefiner.checked = p.skipDefiner;
-    fillSsh(p.ssh);
+    fillSsh(p.ssh, p.sshLink);
   }
   syncSslFields();
 }
@@ -350,7 +435,8 @@ async function save(event) {
       ? { kind: "set", value: f.password.value }
       : { kind: "keep" };
   try {
-    const sshSecret = $("f-ssh-secret").value;
+    // 저장된 접속을 쓰면 비밀값은 접속 쪽에 있다 — 프로필 자신의 SSH 비밀값은 정리된다(Rust 규칙)
+    const sshSecret = sshManual() ? $("f-ssh-secret").value : "";
     const sshPassword = sshSecret ? { kind: "set", value: sshSecret } : { kind: "keep" };
     await invoke("save_profile", { profile: readForm(), password, sshPassword });
     f.password.value = ""; // 비밀번호는 화면에 남기지 않는다
@@ -407,8 +493,12 @@ async function chooseCaFile() {
   if (typeof file === "string") $("f-sslca").value = file;
 }
 
-export function initEditor(changed) {
+export function initEditor(changed, connectionsChanged) {
   onChanged = changed;
+  onConnectionsChanged = connectionsChanged;
+  for (const r of form.querySelectorAll('input[name="sshMode"]')) r.addEventListener("change", syncSshFields);
+  $("btn-ssh-saveas").addEventListener("click", saveAsConnection);
+  $("btn-ssh-saveas-ok").addEventListener("click", saveAsConnection);
   form.addEventListener("submit", save);
   box.addEventListener("cancel", (e) => {
     e.preventDefault(); // Esc 는 "취소" 버튼과 같게 — 변경이 있으면 확인
