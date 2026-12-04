@@ -88,6 +88,14 @@ pub struct SshTunnel {
     pub local_port: Option<u16>,
 }
 
+/// 저장된 SSH 접속(ssh_connections.json)을 가리키는 연결 — 로컬 포트는 프로필마다 따로
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SshLink {
+    pub connection_id: String,
+    pub local_port: Option<u16>,
+}
+
 /// 터널에서 verify-full 을 막는 이유 — CLI 가 127.0.0.1 로 접속해 인증서 호스트 이름이 맞지 않는다
 pub fn ssh_verify_full_msg() -> String {
     tr(
@@ -126,6 +134,9 @@ pub struct Profile {
     /// SSH 터널 (1·2차 버전 파일에는 없음)
     #[serde(default)]
     pub ssh: Option<SshTunnel>,
+    /// 저장된 SSH 접속 연결 (4차 이전 파일에는 없음). `ssh` 와 함께 쓸 수 없다
+    #[serde(default)]
+    pub ssh_link: Option<SshLink>,
 }
 
 fn is_blank(s: &str) -> bool {
@@ -177,6 +188,23 @@ impl Profile {
                 "PostgreSQL needs a Database",
             ));
         }
+        if self.ssh.is_some() && self.ssh_link.is_some() {
+            return Err(tr(
+                "직접 입력한 SSH 와 저장된 SSH 접속을 함께 쓸 수 없습니다",
+                "Use either a manual SSH tunnel or a saved SSH connection, not both",
+            ));
+        }
+        if let Some(link) = &self.ssh_link {
+            if link.local_port == Some(0) {
+                return Err(tr(
+                    "로컬 포트는 1~65535 사이여야 합니다",
+                    "The local port must be between 1 and 65535",
+                ));
+            }
+            if self.ssl_mode == Some(SslMode::VerifyFull) {
+                return Err(ssh_verify_full_msg());
+            }
+        }
         if let Some(t) = &self.ssh {
             validate_ssh(t, self.ssl_mode)?;
         }
@@ -211,7 +239,7 @@ impl Profile {
 }
 
 /// SSH 설정 검증 — host·user 가 `-` 로 시작하면 ssh 옵션으로 해석되므로 거절한다
-fn validate_ssh(t: &SshTunnel, ssl_mode: Option<SslMode>) -> Result<(), String> {
+pub(crate) fn validate_ssh(t: &SshTunnel, ssl_mode: Option<SslMode>) -> Result<(), String> {
     let host = t.host.trim();
     if host.is_empty() {
         return Err(tr("SSH 호스트를 입력하세요", "Enter an SSH host"));
@@ -296,6 +324,7 @@ mod tests {
             environment: None,
             tags: Vec::new(),
             ssh: None,
+            ssh_link: None,
         }
     }
 

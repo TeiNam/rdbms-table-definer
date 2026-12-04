@@ -10,6 +10,7 @@ mod runner;
 mod secrets;
 mod settings;
 mod ssh;
+mod ssh_conn;
 mod tunnel;
 mod update;
 
@@ -43,6 +44,9 @@ pub fn run() {
             runner::run_batch,
             settings::get_settings,
             settings::save_settings,
+            ssh_conn::list_ssh_connections,
+            ssh_conn::save_ssh_connection,
+            ssh_conn::delete_ssh_connection,
             update::get_version,
             update::check_update,
             update::open_release_page,

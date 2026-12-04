@@ -391,6 +391,7 @@ mod tests {
             environment: None,
             tags: Vec::new(),
             ssh: None,
+            ssh_link: None,
         };
         assert_eq!(source_label(&base), "db");
         assert_eq!(

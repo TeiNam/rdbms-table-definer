@@ -789,6 +789,7 @@ mod tests {
             environment: None,
             tags: Vec::new(),
             ssh: None,
+            ssh_link: None,
         };
         let via = Via {
             local_port: pw.local_port,

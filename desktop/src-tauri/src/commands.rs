@@ -57,7 +57,7 @@ pub fn store(app: &AppHandle) -> Result<ProfileStore, String> {
     Ok(ProfileStore::new(dir.join("profiles.json")))
 }
 
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())

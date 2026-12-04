@@ -112,6 +112,7 @@ mod tests {
             environment: None,
             tags: Vec::new(),
             ssh: None,
+            ssh_link: None,
         }
     }
 

@@ -11,6 +11,11 @@ pub fn ssh_account(profile_id: &str) -> String {
     format!("{profile_id}:ssh")
 }
 
+/// 저장된 SSH 접속의 비밀번호·키 암호 계정
+pub fn ssh_conn_account(conn_id: &str) -> String {
+    format!("ssh-conn:{conn_id}")
+}
+
 fn entry(profile_id: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(SERVICE, profile_id)
         .map_err(|e| trf!("키체인 접근 실패: {e}", "Keychain access failed: {e}"))
