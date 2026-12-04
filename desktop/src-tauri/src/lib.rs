@@ -46,6 +46,7 @@ pub fn run() {
             conn_test::test_connection,
             settings::get_settings,
             settings::save_settings,
+            settings::get_startup_output_dir,
             ssh_conn::list_ssh_connections,
             ssh_conn::save_ssh_connection,
             ssh_conn::delete_ssh_connection,

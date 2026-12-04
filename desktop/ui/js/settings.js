@@ -10,7 +10,8 @@ let settings = Object.freeze({ language: "ko", checkUpdatesOnStartup: true });
 let version = "";
 let update = null; // 마지막 확인 결과 { kind: "latest" | "newer" | "error", info?, err? }
 
-async function save(patch) {
+/** 설정 일부를 바꿔 저장한다 — 다른 값(언어·저장 경로 등)은 그대로 둔다 */
+export async function saveSettings(patch) {
   settings = Object.freeze({ ...settings, ...patch });
   try {
     settings = Object.freeze(await invoke("save_settings", { settings }));
@@ -89,17 +90,17 @@ export function refreshSettingsText() {
 }
 
 export async function initSettings(initial) {
-  settings = Object.freeze({ language: initial.language, checkUpdatesOnStartup: initial.checkUpdatesOnStartup });
+  settings = Object.freeze({ ...initial }); // outputDir 등 모든 값을 들고 있어야 저장할 때 지워지지 않는다
   version = await invoke("get_version").catch(() => "");
   for (const r of box.querySelectorAll('input[name="language"]')) {
     r.addEventListener("change", async () => {
-      await save({ language: r.value });
+      await saveSettings({ language: r.value });
       setLang(r.value);
       refreshSettingsText();
       setState({}); // 목록·버튼 문구 다시 그리기
     });
   }
-  $("auto-update").addEventListener("change", (e) => save({ checkUpdatesOnStartup: e.target.checked }));
+  $("auto-update").addEventListener("change", (e) => saveSettings({ checkUpdatesOnStartup: e.target.checked }));
   $("btn-check-update").addEventListener("click", () => checkUpdate());
   $("btn-open-release").addEventListener("click", () => openRelease(update?.info));
   $("update-badge").addEventListener("click", () => openRelease(badgeInfo));

@@ -1,4 +1,6 @@
-//! 앱 설정 — 언어, 시작할 때 업데이트 자동 확인. `settings.json` (앱 설정 폴더)
+//! 앱 설정 — 언어, 시작할 때 업데이트 자동 확인, 마지막으로 고른 저장 경로. `settings.json` (앱 설정 폴더)
+
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -17,6 +19,9 @@ pub struct Settings {
     pub language: Option<Lang>,
     #[serde(default = "yes")]
     pub check_updates_on_startup: bool,
+    /// 마지막으로 고른 저장 경로 — 폴더가 없어져도 지우지 않는다 (외장 디스크가 다시 꽂힐 수 있음)
+    #[serde(default)]
+    pub output_dir: Option<PathBuf>,
 }
 
 impl Default for Settings {
@@ -24,6 +29,7 @@ impl Default for Settings {
         Self {
             language: None,
             check_updates_on_startup: true,
+            output_dir: None,
         }
     }
 }
@@ -49,6 +55,17 @@ pub fn load_settings(app: &AppHandle) -> Settings {
 #[tauri::command]
 pub fn get_settings(app: AppHandle) -> Settings {
     load_settings(&app)
+}
+
+/// 시작할 때 쓸 저장 경로 — 저장된 폴더가 지금 있을 때만
+pub fn startup_output_dir(saved: Option<&Path>) -> Option<&Path> {
+    saved.filter(|p| p.is_dir())
+}
+
+#[tauri::command]
+pub fn get_startup_output_dir(app: AppHandle) -> Option<PathBuf> {
+    let saved = load_settings(&app).output_dir;
+    startup_output_dir(saved.as_deref()).map(Path::to_path_buf)
 }
 
 #[tauri::command]
@@ -83,6 +100,23 @@ mod tests {
     }
 
     #[test]
+    fn old_settings_json_has_no_output_dir() {
+        let s: Settings =
+            serde_json::from_str(r#"{"language":"ko","checkUpdatesOnStartup":true}"#).unwrap();
+        assert_eq!(s.output_dir, None);
+    }
+
+    #[test]
+    fn startup_output_dir_only_if_folder_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(startup_output_dir(Some(dir.path())), Some(dir.path()));
+        // 지워졌거나 빠진 디스크면 None — 화면이 다운로드 폴더로 돌아간다
+        let gone = dir.path().join("gone");
+        assert_eq!(startup_output_dir(Some(&gone)), None);
+        assert_eq!(startup_output_dir(None), None);
+    }
+
+    #[test]
     fn json_store_roundtrip_and_corrupt_backup() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -91,6 +125,7 @@ mod tests {
         let s = Settings {
             language: Some(crate::i18n::Lang::En),
             check_updates_on_startup: false,
+            output_dir: Some(dir.path().to_path_buf()),
         };
         store.save(&s).unwrap();
         assert_eq!(store.load().unwrap(), s);

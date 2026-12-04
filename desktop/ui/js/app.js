@@ -5,7 +5,7 @@ import { detectLang, setLang, t } from "./i18n.js";
 import { bindList, renderList } from "./list.js";
 import { initEditor, openEditor } from "./editor.js";
 import { initRunner, runBatch } from "./runner.js";
-import { initSettings, openSettings } from "./settings.js";
+import { initSettings, openSettings, saveSettings } from "./settings.js";
 import { initAbout, openAbout } from "./about.js";
 import { initSshConnections, openSshConnections, reloadConnections } from "./ssh-connections.js";
 
@@ -37,7 +37,9 @@ function onProfilesChanged(profiles, removedId) {
 
 async function chooseOutputDir() {
   const dir = await dialog.open({ directory: true, multiple: false, defaultPath: getState().outputDir || undefined });
-  if (typeof dir === "string") setState({ outputDir: dir });
+  if (typeof dir !== "string") return;
+  setState({ outputDir: dir });
+  saveSettings({ outputDir: dir }); // 다음에 앱을 켤 때도 이 경로로
 }
 
 function showLoadError(err) {
@@ -87,7 +89,9 @@ async function init() {
   $("btn-run-selected").addEventListener("click", () => runBatch(getState().selectedIds));
   $("btn-run-all").addEventListener("click", () => runBatch(getState().profiles.map((p) => p.id)));
 
-  const outputDir = await tauri.path.downloadDir().catch(() => "");
+  // 마지막으로 고른 경로가 지금도 있으면 그 경로, 아니면 다운로드 폴더
+  const saved = await invoke("get_startup_output_dir").catch(() => null);
+  const outputDir = saved || (await tauri.path.downloadDir().catch(() => ""));
   try {
     setState({ profiles: await invoke("list_profiles"), outputDir });
     await reloadConnections();
