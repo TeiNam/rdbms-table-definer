@@ -133,12 +133,12 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="f-name" data-i18n="editor.name">이름</label>
+            <label for="f-name" class="req" data-i18n="editor.name">이름</label>
             <input id="f-name" name="name" required aria-describedby="f-name-error" autocomplete="off" />
             <p class="error" id="f-name-error"></p>
           </div>
           <div class="field">
-            <span class="label" id="env-label" data-i18n="editor.env">환경</span>
+            <span class="label opt" id="env-label" data-i18n="editor.env" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">환경</span>
             <div class="segmented env-segmented" role="radiogroup" aria-labelledby="env-label">
               <label><input type="radio" name="environment" value="prd" /><span class="env-prd">prd</span></label>
               <label><input type="radio" name="environment" value="stg" /><span class="env-stg">stg</span></label>
@@ -150,12 +150,12 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="f-endpoint">Endpoint</label>
+            <label for="f-endpoint" class="req">Endpoint</label>
             <input id="f-endpoint" name="endpoint" class="mono" required aria-describedby="f-endpoint-error" autocomplete="off" spellcheck="false" />
             <p class="error" id="f-endpoint-error"></p>
           </div>
           <div class="field">
-            <label for="f-port">Port</label>
+            <label for="f-port" class="opt" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">Port</label>
             <input id="f-port" name="port" class="mono" inputmode="numeric" placeholder="3306" aria-describedby="f-port-help f-port-error" />
             <p class="help" id="f-port-help" data-i18n="editor.portHelp">비우면 기본값</p>
             <p class="error" id="f-port-error"></p>
@@ -164,31 +164,31 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="f-user">User</label>
+            <label for="f-user" class="req">User</label>
             <input id="f-user" name="user" required aria-describedby="f-user-error" autocomplete="off" spellcheck="false" />
             <p class="error" id="f-user-error"></p>
           </div>
           <div class="field">
-            <label for="f-password">Password</label>
+            <label for="f-password" class="opt" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">Password</label>
             <input id="f-password" name="password" type="password" autocomplete="new-password" aria-describedby="f-password-help" />
             <p class="help" id="f-password-help">키체인에 저장됩니다.</p>
           </div>
         </div>
 
         <div class="field" data-db="postgres">
-          <label for="f-database">Database</label>
-          <input id="f-database" name="database" class="mono" aria-describedby="f-database-error" autocomplete="off" spellcheck="false" />
+          <label for="f-database" class="req">Database</label>
+          <input id="f-database" required aria-required="true" name="database" class="mono" aria-describedby="f-database-error" autocomplete="off" spellcheck="false" />
           <p class="error" id="f-database-error"></p>
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label for="f-target" id="f-target-label">대상 DB</label>
+            <label for="f-target" class="opt" id="f-target-label" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">대상 DB</label>
             <input id="f-target" name="targetDb" class="mono" aria-describedby="f-target-help" autocomplete="off" spellcheck="false" />
             <p class="help" id="f-target-help">쉼표 구분, 비우면 전체</p>
           </div>
           <div class="field">
-            <label for="f-except" data-i18n="editor.except">제외 테이블</label>
+            <label for="f-except" class="opt" data-i18n="editor.except" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">제외 테이블</label>
             <input id="f-except" name="exceptTables" class="mono" aria-describedby="f-except-help" autocomplete="off" spellcheck="false" />
             <p class="help" id="f-except-help" data-i18n="editor.exceptHelp">쉼표 구분, 와일드카드 %</p>
           </div>
@@ -196,7 +196,7 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="f-sslmode" data-i18n="editor.sslMode">SSL 모드</label>
+            <label for="f-sslmode" class="opt" data-i18n="editor.sslMode" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">SSL 모드</label>
             <select id="f-sslmode" name="sslMode">
               <option value="" data-i18n="editor.sslDefault">기본 (prefer)</option>
               <option value="disable">disable</option>
@@ -208,7 +208,7 @@
             <p class="help" id="f-sslmode-note" hidden></p>
           </div>
           <div class="field">
-            <label for="f-sslca" data-i18n="editor.caFile">CA 파일</label>
+            <label for="f-sslca" class="opt" data-i18n="editor.caFile" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">CA 파일</label>
             <div class="row">
               <input id="f-sslca" name="sslCa" class="mono" readonly aria-describedby="f-sslca-help" />
               <button type="button" class="btn" id="btn-sslca" disabled data-i18n="run.choose">선택</button>
@@ -228,7 +228,7 @@
             <label><input type="radio" name="sshMode" value="saved" id="ssh-mode-saved" /><span data-i18n="editor.sshModeSaved">저장된 접속</span></label>
           </div>
           <div class="field" id="ssh-saved" hidden>
-            <label for="f-ssh-conn" data-i18n="editor.sshConn">SSH 접속</label>
+            <label for="f-ssh-conn" class="req" data-i18n="editor.sshConn">SSH 접속</label>
             <select id="f-ssh-conn" aria-describedby="f-ssh-conn-error"></select>
             <p class="error" id="f-ssh-conn-error"></p>
           </div>
@@ -236,17 +236,17 @@
           <div class="ssh-manual" id="ssh-manual">
           <div class="grid-3">
             <div class="field">
-              <label for="f-ssh-host" data-i18n="editor.sshHost">SSH 호스트</label>
-              <input id="f-ssh-host" class="mono" placeholder="bastion.example.com 또는 ~/.ssh/config 별칭" data-i18n-attr="placeholder:editor.sshHostPh" aria-describedby="f-ssh-host-error" autocomplete="off" spellcheck="false" />
+              <label for="f-ssh-host" class="req" data-i18n="editor.sshHost">SSH 호스트</label>
+              <input id="f-ssh-host" required aria-required="true" class="mono" placeholder="bastion.example.com 또는 ~/.ssh/config 별칭" data-i18n-attr="placeholder:editor.sshHostPh" aria-describedby="f-ssh-host-error" autocomplete="off" spellcheck="false" />
               <p class="error" id="f-ssh-host-error"></p>
             </div>
             <div class="field">
-              <label for="f-ssh-port" data-i18n="editor.sshPort">SSH 포트</label>
+              <label for="f-ssh-port" class="opt" data-i18n="editor.sshPort" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">SSH 포트</label>
               <input id="f-ssh-port" class="mono" inputmode="numeric" placeholder="22" aria-describedby="f-ssh-port-error" />
               <p class="error" id="f-ssh-port-error"></p>
             </div>
             <div class="field">
-              <label for="f-ssh-user" data-i18n="editor.sshUser">SSH 사용자</label>
+              <label for="f-ssh-user" class="opt" data-i18n="editor.sshUser" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">SSH 사용자</label>
               <input id="f-ssh-user" class="mono" placeholder="비우면 ssh 기본값" data-i18n-attr="placeholder:editor.sshUserPh" aria-describedby="f-ssh-user-error" autocomplete="off" spellcheck="false" />
               <p class="error" id="f-ssh-user-error"></p>
             </div>
@@ -260,7 +260,7 @@
             </div>
           </div>
           <div class="field" id="ssh-key-field" hidden>
-            <label for="f-ssh-key" data-i18n="editor.sshKeyFile">키 파일</label>
+            <label for="f-ssh-key" class="req" data-i18n="editor.sshKeyFile">키 파일</label>
             <div class="row">
               <input id="f-ssh-key" class="mono" readonly aria-describedby="f-ssh-key-error" />
               <button type="button" class="btn" id="btn-ssh-key" data-i18n="run.choose">선택</button>
@@ -268,7 +268,7 @@
             <p class="error" id="f-ssh-key-error"></p>
           </div>
           <div class="field" id="ssh-secret-field" hidden>
-            <label for="f-ssh-secret" id="f-ssh-secret-label">SSH 비밀번호</label>
+            <label for="f-ssh-secret" class="opt" id="f-ssh-secret-label" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">SSH 비밀번호</label>
             <input id="f-ssh-secret" type="password" autocomplete="new-password" aria-describedby="f-ssh-secret-help" />
             <p class="help" id="f-ssh-secret-help">키체인에 저장됩니다.</p>
           </div>
@@ -294,7 +294,7 @@
         </fieldset>
 
         <div class="field">
-          <label for="f-tag-input" data-i18n="editor.tags">태그</label>
+          <label for="f-tag-input" class="opt" data-i18n="editor.tags" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">태그</label>
           <div class="tag-input">
             <ul class="chips" id="tag-chips" aria-label="태그 목록" data-i18n-attr="aria-label:editor.tagList"></ul>
             <input id="f-tag-input" autocomplete="off" spellcheck="false" aria-describedby="f-tag-help f-tag-error" />
@@ -355,23 +355,23 @@
         <h3 class="subhead" id="ssh-form-title"></h3>
         <div class="error-summary" id="ssh-error-summary" role="alert" tabindex="-1" hidden></div>
         <div class="field">
-          <label for="s-name" data-i18n="ssh.name">이름</label>
-          <input id="s-name" aria-describedby="s-name-error" autocomplete="off" />
+          <label for="s-name" class="req" data-i18n="ssh.name">이름</label>
+          <input id="s-name" required aria-required="true" aria-describedby="s-name-error" autocomplete="off" />
           <p class="error" id="s-name-error"></p>
         </div>
         <div class="grid-3">
           <div class="field">
-            <label for="s-host" data-i18n="editor.sshHost">SSH 호스트</label>
-            <input id="s-host" class="mono" data-i18n-attr="placeholder:editor.sshHostPh" aria-describedby="s-host-error" autocomplete="off" spellcheck="false" />
+            <label for="s-host" class="req" data-i18n="editor.sshHost">SSH 호스트</label>
+            <input id="s-host" required aria-required="true" class="mono" data-i18n-attr="placeholder:editor.sshHostPh" aria-describedby="s-host-error" autocomplete="off" spellcheck="false" />
             <p class="error" id="s-host-error"></p>
           </div>
           <div class="field">
-            <label for="s-port" data-i18n="editor.sshPort">SSH 포트</label>
+            <label for="s-port" class="opt" data-i18n="editor.sshPort" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">SSH 포트</label>
             <input id="s-port" class="mono" inputmode="numeric" placeholder="22" aria-describedby="s-port-error" />
             <p class="error" id="s-port-error"></p>
           </div>
           <div class="field">
-            <label for="s-user" data-i18n="editor.sshUser">SSH 사용자</label>
+            <label for="s-user" class="opt" data-i18n="editor.sshUser" data-opt="(선택)" data-i18n-attr="data-opt:label.optional">SSH 사용자</label>
             <input id="s-user" class="mono" data-i18n-attr="placeholder:editor.sshUserPh" aria-describedby="s-user-error" autocomplete="off" spellcheck="false" />
             <p class="error" id="s-user-error"></p>
           </div>
@@ -385,7 +385,7 @@
           </div>
         </div>
         <div class="field" id="s-key-field" hidden>
-          <label for="s-key" data-i18n="editor.sshKeyFile">키 파일</label>
+          <label for="s-key" class="req" data-i18n="editor.sshKeyFile">키 파일</label>
           <div class="row">
             <input id="s-key" class="mono" readonly aria-describedby="s-key-error" />
             <button type="button" class="btn" id="btn-s-key" data-i18n="run.choose">선택</button>
@@ -393,7 +393,7 @@
           <p class="error" id="s-key-error"></p>
         </div>
         <div class="field" id="s-secret-field" hidden>
-          <label for="s-secret" id="s-secret-label"></label>
+          <label for="s-secret" class="opt" id="s-secret-label" data-opt="(선택)" data-i18n-attr="data-opt:label.optional"></label>
           <input id="s-secret" type="password" autocomplete="new-password" aria-describedby="s-secret-help" />
           <p class="help" id="s-secret-help"></p>
         </div>

@@ -163,6 +163,9 @@ h2 { font: 600 15px/1.3 var(--font-mono); }
 /* ───── 폼 요소 ───── */
 .field { display: flex; flex-direction: column; gap: var(--space-1); }
 label, .label { font-size: 14px; font-weight: 500; }
+/* 필수(*)·선택((선택)/(Optional)) 표시 — 선택 문구는 data-opt(언어별)로 */
+.req::after { content: " *"; color: var(--color-destructive); font-weight: 600; }
+.opt::after { content: " " attr(data-opt); color: var(--color-muted-foreground); font-weight: 400; font-size: 12px; }
 .help { margin: 0; font-size: 13px; color: var(--color-muted-foreground); }
 .error { margin: 0; font-size: 13px; color: var(--color-destructive); }
 .error:empty { display: none; }
