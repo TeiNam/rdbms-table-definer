@@ -219,23 +219,20 @@ mod tests {
         assert_eq!(forward_spec(15000, "db", 5432), "127.0.0.1:15000:db:5432");
     }
 
+    // 병렬로 도는 다른 테스트도 임시 포트를 잡으므로, "놓았다가 다시 잡기"는 단언하지 않는다
     #[test]
     fn pick_free_port_gives_distinct_nonzero_ports() {
-        let a = pick_free_port().unwrap();
-        let held = std::net::TcpListener::bind(("127.0.0.1", a)).unwrap();
-        let b = pick_free_port().unwrap();
-        assert!(a != 0 && b != 0);
-        assert_ne!(a, b);
-        drop(held);
+        let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let held_port = held.local_addr().unwrap().port();
+        let picked = pick_free_port().unwrap();
+        assert_ne!(picked, 0);
+        assert_ne!(picked, held_port, "잡혀 있는 포트를 다시 고름");
     }
 
     #[test]
     fn port_available_false_when_bound() {
         let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = held.local_addr().unwrap().port();
-        assert!(!port_available(port));
-        drop(held);
-        assert!(port_available(port));
+        assert!(!port_available(held.local_addr().unwrap().port()));
     }
 
     #[test]
