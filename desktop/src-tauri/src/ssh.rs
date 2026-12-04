@@ -3,7 +3,8 @@
 //! 비밀번호는 인자에 넣지 않는다. askpass 로 쓸 때만 자식 환경변수로 넘긴다.
 
 use std::ffi::OsString;
-use std::net::TcpListener;
+use std::io::ErrorKind;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::time::Duration;
 
@@ -77,14 +78,62 @@ pub fn ssh_args(
     args
 }
 
-/// OS 가 비어 있는 포트를 고르게 한다 (bind 후 바로 닫음)
-pub fn pick_free_port() -> std::io::Result<u16> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
+/// 자동 포트로 OS 에 받아 볼 후보 수
+const PICK_CANDIDATES: usize = 32;
+/// 이미 누가 듣고 있는지 확인하는 접속 시도 시간
+const CONNECT_PROBE: Duration = Duration::from_millis(150);
+/// 사용 여부를 확인할 주소 — macOS 는 0.0.0.0·::1 에 열린 포트가 있어도 127.0.0.1 bind 가 성공한다
+const PROBE_BIND_ADDRS: [IpAddr; 4] = [
+    IpAddr::V4(Ipv4Addr::LOCALHOST),
+    IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+    IpAddr::V6(Ipv6Addr::LOCALHOST),
+    IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+];
+const PROBE_CONNECT_ADDRS: [IpAddr; 2] = [
+    IpAddr::V4(Ipv4Addr::LOCALHOST),
+    IpAddr::V6(Ipv6Addr::LOCALHOST),
+];
+
+/// 자동 포트 — OS 가 준 후보 중 예약(다른 프로필의 고정 포트)이 아니고 어디서도 쓰지 않는 포트
+pub fn pick_free_port(reserved: &[u16]) -> std::io::Result<u16> {
+    let candidates = (0..PICK_CANDIDATES).filter_map(|_| {
+        TcpListener::bind("127.0.0.1:0")
+            .and_then(|l| l.local_addr())
+            .map(|a| a.port())
+            .ok()
+    });
+    pick_port_from(candidates, reserved, |p| !port_available(p)).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::AddrInUse,
+            "비어 있는 로컬 포트를 찾지 못했습니다",
+        )
+    })
 }
 
-/// 127.0.0.1:port 를 지금 쓸 수 있는지
+/// 후보 중 첫 번째로 쓸 수 있는 포트
+pub fn pick_port_from(
+    candidates: impl Iterator<Item = u16>,
+    reserved: &[u16],
+    in_use: impl Fn(u16) -> bool,
+) -> Option<u16> {
+    candidates
+        .into_iter()
+        .find(|p| *p != 0 && !reserved.contains(p) && !in_use(*p))
+}
+
+/// 이 포트를 지금 쓸 수 있는지 — 모든 로컬 주소에서 bind 가 되고, 아무도 듣고 있지 않아야 한다
 pub fn port_available(port: u16) -> bool {
-    TcpListener::bind(("127.0.0.1", port)).is_ok()
+    let binds_ok = PROBE_BIND_ADDRS
+        .iter()
+        .all(|ip| match TcpListener::bind((*ip, port)) {
+            Ok(_) => true,
+            // 이 주소 체계가 없는 환경(IPv6 꺼짐 등)은 건너뛰고, 사용 중·권한 없음만 막는다
+            Err(e) => !matches!(e.kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied),
+        });
+    binds_ok
+        && !PROBE_CONNECT_ADDRS.iter().any(|ip| {
+            TcpStream::connect_timeout(&SocketAddr::new(*ip, port), CONNECT_PROBE).is_ok()
+        })
 }
 
 /// ssh 가 로컬 포트를 열지 못했다는 메시지인지 (자동 포트 재시도 판단)
@@ -224,7 +273,7 @@ mod tests {
     fn pick_free_port_gives_distinct_nonzero_ports() {
         let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let held_port = held.local_addr().unwrap().port();
-        let picked = pick_free_port().unwrap();
+        let picked = pick_free_port(&[]).unwrap();
         assert_ne!(picked, 0);
         assert_ne!(picked, held_port, "잡혀 있는 포트를 다시 고름");
     }
@@ -233,6 +282,28 @@ mod tests {
     fn port_available_false_when_bound() {
         let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         assert!(!port_available(held.local_addr().unwrap().port()));
+    }
+
+    #[test]
+    fn port_in_use_detects_wildcard_listener() {
+        // macOS 는 0.0.0.0:P 가 열려 있어도 127.0.0.1:P bind 가 성공하므로 따로 확인해야 한다
+        let held = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+        assert!(!port_available(held.local_addr().unwrap().port()));
+    }
+
+    #[test]
+    fn port_in_use_detects_ipv6_loopback_listener() {
+        let Ok(held) = std::net::TcpListener::bind("[::1]:0") else {
+            return; // IPv6 를 쓸 수 없는 환경
+        };
+        assert!(!port_available(held.local_addr().unwrap().port()));
+    }
+
+    #[test]
+    fn pick_port_skips_reserved_and_in_use() {
+        let picked = pick_port_from([5000, 5001, 5002].into_iter(), &[5000], |p| p == 5001);
+        assert_eq!(picked, Some(5002));
+        assert_eq!(pick_port_from([5000].into_iter(), &[5000], |_| false), None);
     }
 
     #[test]

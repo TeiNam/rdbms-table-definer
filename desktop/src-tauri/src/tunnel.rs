@@ -84,6 +84,7 @@ pub async fn open_tunnel(
     exe: &Path,
     profile_id: &str,
     emit: Emit<'_>,
+    reserved: &[u16],
 ) -> Result<Tunnel, String> {
     open_tunnel_with(
         ssh_bin,
@@ -95,6 +96,7 @@ pub async fn open_tunnel(
         profile_id,
         emit,
         READY_TIMEOUT,
+        reserved,
         &[],
     )
     .await
@@ -111,6 +113,8 @@ pub(crate) async fn open_tunnel_with(
     profile_id: &str,
     emit: Emit<'_>,
     timeout: Duration,
+    // 자동 포트에서 뺄 포트 (다른 프로필의 고정 로컬 포트)
+    reserved: &[u16],
     // 테스트용 추가 ssh 옵션 (host 앞에 넣는다) — 예: 사용자 known_hosts 를 건드리지 않게
     extra: &[OsString],
 ) -> Result<Tunnel, String> {
@@ -126,7 +130,8 @@ pub(crate) async fn open_tunnel_with(
         let port = match t.local_port {
             Some(p) if !port_available(p) => return Err(format!("로컬 포트 {p} 이 사용 중입니다")),
             Some(p) => p,
-            None => pick_free_port().map_err(|e| format!("로컬 포트를 고르지 못했습니다: {e}"))?,
+            None => pick_free_port(reserved)
+                .map_err(|e| format!("로컬 포트를 고르지 못했습니다: {e}"))?,
         };
         let mut args = ssh_args(t, db_host, db_port, port, secret.is_some());
         let host_at = args.len() - 1;
@@ -317,6 +322,7 @@ mod tests {
             &emit,
             READY_TIMEOUT,
             &[],
+            &[],
         )
         .await
         .err()
@@ -343,6 +349,7 @@ mod tests {
             "1",
             &emit,
             READY_TIMEOUT,
+            &[],
             &[],
         )
         .await
@@ -377,6 +384,7 @@ mod tests {
             &emit,
             READY_TIMEOUT,
             &[],
+            &[],
         )
         .await
         .err()
@@ -407,6 +415,7 @@ mod tests {
             "1",
             &emit,
             Duration::from_millis(600),
+            &[],
             &[],
         )
         .await
@@ -468,6 +477,7 @@ mod tests {
                     "e2e",
                     emit,
                     READY_TIMEOUT,
+                    &[],
                     &extra,
                 )
                 .await
@@ -576,6 +586,7 @@ mod tests {
             "1",
             &emit,
             READY_TIMEOUT,
+            &[],
             &[],
         )
         .await

@@ -179,6 +179,11 @@ pub async fn run_batch(
     }
     let profiles = store(&app)?.load()?;
     let bin = sidecar_path()?;
+    // 다른 프로필이 고정해 둔 로컬 포트는 자동 할당에서 뺀다
+    let reserved: Vec<u16> = profiles
+        .iter()
+        .filter_map(|p| p.ssh.as_ref()?.local_port)
+        .collect();
     // 화면이 닫혀 전송이 실패해도 실행은 계속한다
     let emit = |e: BatchEvent| {
         let _ = on_event.send(e);
@@ -194,7 +199,18 @@ pub async fn run_batch(
         });
         let result = match profile {
             None => Err("프로필을 찾을 수 없습니다".to_string()),
-            Some(p) => run_profile(&bin, p, output_format, strict, &output_dir, &emit).await,
+            Some(p) => {
+                run_profile(
+                    &bin,
+                    p,
+                    output_format,
+                    strict,
+                    &output_dir,
+                    &emit,
+                    &reserved,
+                )
+                .await
+            }
         };
         let (exit_code, error) = match result {
             Ok(code) => (Some(code), None),
@@ -222,6 +238,7 @@ async fn run_profile(
     strict: bool,
     output_dir: &Path,
     emit: &(dyn Fn(BatchEvent) + Sync),
+    reserved: &[u16],
 ) -> Result<i32, String> {
     let password = secrets::get_password(&p.id)?.ok_or("비밀번호가 저장되어 있지 않습니다")?;
     let dir = output_dir.join(folder_name(&p.name));
@@ -258,6 +275,7 @@ async fn run_profile(
         &exe,
         &p.id,
         emit,
+        reserved,
     )
     .await?;
     let via = Via {
