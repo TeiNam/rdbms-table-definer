@@ -5,6 +5,8 @@ mod commands;
 mod profile;
 mod runner;
 mod secrets;
+mod ssh;
+mod tunnel;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
