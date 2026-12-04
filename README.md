@@ -127,6 +127,36 @@ RUST_LOG=debug ./td-export
 
 숫자 대신 이름(`excel`, `postgres` 등) 입력도 그대로 지원합니다.
 
+## 데스크톱 앱 (베타)
+
+CLI와 같은 입력을 폼으로 채워 실행하는 Tauri 데스크톱 앱입니다 (`desktop/`). 앱은 번들된 `td-export` CLI를 실행하고, 진행 로그를 화면에 실시간으로 보여줍니다.
+
+- **접속 목록 저장**: 접속 정보를 프로필로 저장합니다. 비밀번호는 OS 키체인(macOS 키체인, Windows 자격 증명 관리자, Linux Secret Service)에만 저장되고, 프로필 파일(`profiles.json`, 앱 설정 폴더)에는 남지 않습니다.
+- **일괄 생성**: 목록에서 체크한 프로필이나 전체를 한 번에 생성합니다. 프로필을 하나씩 차례로 실행하고, 한 프로필이 실패해도 나머지는 계속 진행합니다.
+- **결과 폴더**: 같은 서버를 가리키는 프로필끼리 파일을 덮어쓰지 않도록 `<저장 폴더>/<프로필 이름>/` 아래에 저장합니다.
+
+### 실행·빌드
+
+사전 요구사항:
+
+- Rust stable
+- Node.js 22 이상
+- Linux만 해당: [Tauri 사전 요구 패키지](https://v2.tauri.app/start/prerequisites/)(webkit2gtk 4.1 등)와 Secret Service 구현(gnome-keyring, KWallet 등)
+
+```bash
+cd desktop
+npm ci
+npm run tauri dev     # 개발 실행 (루트 CLI 를 릴리즈 빌드해 사이드카로 복사)
+npm run tauri build   # 설치 파일 생성
+```
+
+### 검증 범위와 주의
+
+- macOS에서 직접 실행해 확인했습니다. Windows와 Linux는 CI에서 빌드와 단위 테스트까지만 확인합니다.
+- 각 OS의 키체인이 동작하는지는 `cd desktop/src-tauri && cargo test -- --ignored keychain`으로 확인할 수 있습니다.
+- macOS에서 서명하지 않은 개발 빌드는 다시 빌드할 때마다 키체인 접근 허용 창이 다시 뜰 수 있습니다.
+- 접속할 수 없는 호스트는 연결 재시도 때문에 실패로 끝나기까지 약 30초가 걸립니다.
+
 ## 출력 파일 형식
 
 파일명의 `{endpoint}` 자리에는 같은 호스트의 다른 인스턴스·DB 출력이 서로 덮어쓰지 않도록, 포트가 기본값(3306/5432)이 아니면 `_{port}`, PostgreSQL이면 `@{database}`가 붙습니다 (예: `public(db.local_55432@mydb).md`). 파일명에 쓸 수 없는 문자(`/ \ : * ? " < > |`)는 `_`로 바뀌고, Windows 장치 이름(`NUL`, `CON.x` 등)은 앞에 `_`가 붙으며, 255바이트를 넘는 이름은 잘라서 해시를 붙입니다.
