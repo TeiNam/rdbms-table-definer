@@ -44,7 +44,7 @@ function setCheckbox(box, ids) {
 
 function profileRow(p, { showEnv, onEdit }) {
   const { selectedIds, running } = getState();
-  const check = el("input", { type: "checkbox", "aria-label": `${p.name} 실행 대상으로 선택` });
+  const check = el("input", { type: "checkbox", "aria-label": `${p.name} 실행 대상으로 선택`, "data-focus-key": `row:${p.id}` });
   check.checked = selectedIds.includes(p.id);
   check.disabled = running;
   check.addEventListener("change", () => toggleIds([p.id], check.checked));
@@ -59,7 +59,7 @@ function profileRow(p, { showEnv, onEdit }) {
 
   const tags = el("ul", { class: "chips", "aria-label": `${p.name} 태그` }, p.tags.map((t) => el("li", { class: "chip", text: t })));
 
-  const edit = el("button", { type: "button", class: "btn btn-ghost", "aria-label": `${p.name} 편집` }, [useIcon("i-pencil"), "편집"]);
+  const edit = el("button", { type: "button", class: "btn btn-ghost", "aria-label": `${p.name} 편집`, "data-focus-key": `edit:${p.id}` }, [useIcon("i-pencil"), "편집"]);
   edit.disabled = running;
   edit.addEventListener("click", () => onEdit(p.id));
 
@@ -80,12 +80,12 @@ function groupBody(key, profiles, onEdit) {
   const ids = profiles.map((p) => p.id);
   const label = ENV_LABEL[key];
 
-  const groupCheck = el("input", { type: "checkbox", "aria-label": `${label} 그룹 전체 선택` });
+  const groupCheck = el("input", { type: "checkbox", "aria-label": `${label} 그룹 전체 선택`, "data-focus-key": `group:${key}` });
   setCheckbox(groupCheck, ids);
   groupCheck.disabled = running;
   groupCheck.addEventListener("change", () => toggleIds(ids, groupCheck.checked));
 
-  const toggle = el("button", { type: "button", class: "group-toggle", "aria-expanded": String(!isCollapsed) }, [
+  const toggle = el("button", { type: "button", class: "group-toggle", "aria-expanded": String(!isCollapsed), "data-focus-key": `toggle:${key}` }, [
     useIcon("i-chevron"),
     envBadge(key),
     el("span", { class: "group-count", text: `${profiles.length}개` }),
@@ -106,6 +106,8 @@ function groupBody(key, profiles, onEdit) {
 export function renderList(onEdit) {
   const { profiles, view, running } = getState();
   const table = $("profiles-table");
+  // 다시 그리면 요소가 바뀌므로, 키보드로 조작하던 요소의 포커스를 같은 키의 새 요소로 옮긴다
+  const focusKey = table.contains(document.activeElement) ? document.activeElement.dataset.focusKey : undefined;
   for (const body of table.querySelectorAll("tbody")) body.remove();
 
   if (view === "env") {
@@ -117,6 +119,8 @@ export function renderList(onEdit) {
   } else {
     table.append(el("tbody", {}, profiles.map((p) => profileRow(p, { showEnv: true, onEdit }))));
   }
+
+  if (focusKey) table.querySelector(`[data-focus-key="${CSS.escape(focusKey)}"]`)?.focus();
 
   $("profile-count").textContent = String(profiles.length);
   $("profile-empty").hidden = profiles.length > 0;

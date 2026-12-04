@@ -85,15 +85,41 @@ pub fn save_profile(
 
 #[tauri::command]
 pub fn delete_profile(app: AppHandle, id: String) -> Result<(), String> {
-    let store = store(&app)?;
-    let next: Vec<Profile> = store.load()?.into_iter().filter(|p| p.id != id).collect();
-    store.save(&next)?;
-    secrets::delete_password(&id)
+    remove_profile(&store(&app)?, &id, secrets::delete_password)
+}
+
+/// 프로필 삭제 — 비밀번호(키체인) 삭제를 받아서 순서를 테스트로 고정한다
+fn remove_profile(
+    store: &ProfileStore,
+    id: &str,
+    delete_secret: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    let profiles = store.load()?;
+    // 키체인부터 지운다 — 실패하면 목록에 남아 다시 시도할 수 있다 (없는 항목은 성공으로 본다)
+    delete_secret(id)?;
+    let next: Vec<Profile> = profiles.into_iter().filter(|p| p.id != id).collect();
+    store.save(&next)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delete_keeps_profile_when_keychain_delete_fails() {
+        // 키체인 삭제가 실패하면 목록에 남겨 다시 지울 수 있게 해야 한다 (비밀번호가 고아로 남지 않게)
+        let dir = tempfile::tempdir().unwrap();
+        let store = ProfileStore::new(dir.path().join("profiles.json"));
+        let json = r#"[{"id":"1","name":"a","dbType":"mysql","endpoint":"h","port":null,"user":"u",
+            "database":null,"targetDb":"","exceptTables":"","sslMode":null,"sslCa":null,
+            "skipDefiner":false}]"#;
+        std::fs::write(dir.path().join("profiles.json"), json).unwrap();
+        let err = remove_profile(&store, "1", |_| Err("키체인 잠김".into())).unwrap_err();
+        assert!(err.contains("키체인 잠김"));
+        assert_eq!(store.load().unwrap().len(), 1);
+        remove_profile(&store, "1", |_| Ok(())).unwrap();
+        assert!(store.load().unwrap().is_empty());
+    }
 
     #[test]
     fn password_update_deserializes() {

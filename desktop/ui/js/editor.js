@@ -142,23 +142,23 @@ function showErrorSummary(errors) {
 
 // ───────────── 태그 ─────────────
 
-/** 입력칸 값을 태그로 추가. 성공하면 true */
+/** 입력칸 값을 태그로 추가(쉼표로 여러 개 가능). 너무 긴 조각은 입력칸에 남기고 false */
 function commitTagInput() {
   const input = $("f-tag-input");
-  const value = input.value.replace(/,/g, "").trim();
-  input.value = "";
-  $("f-tag-error").textContent = "";
-  if (!value) return true;
-  if ([...value].length > MAX_TAG_LEN) {
-    $("f-tag-error").textContent = `태그는 ${MAX_TAG_LEN}자 이하여야 합니다`;
-    input.value = value;
-    return false;
-  }
-  if (!ed.tags.some((t) => t.toLowerCase() === value.toLowerCase())) setEd({ tags: [...ed.tags, value] });
-  return true;
+  const pieces = input.value.split(",").map((t) => t.trim()).filter(Boolean);
+  const tooLong = pieces.filter((t) => [...t].length > MAX_TAG_LEN);
+  const accepted = pieces
+    .filter((t) => [...t].length <= MAX_TAG_LEN)
+    .reduce((tags, t) => (tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? tags : [...tags, t]), ed.tags);
+  input.value = tooLong.join(", ");
+  $("f-tag-error").textContent = tooLong.length > 0 ? `태그는 ${MAX_TAG_LEN}자 이하여야 합니다` : "";
+  if (accepted !== ed.tags) setEd({ tags: accepted });
+  return tooLong.length === 0;
 }
 
 function onTagKey(event) {
+  // 한글 등 IME 조합 중의 Enter·쉼표는 조합 확정용이다 — 여기서 태그를 만들면 마지막 음절이 따로 남는다
+  if (event.isComposing || event.keyCode === 229) return;
   const input = event.currentTarget;
   if (event.key === "Enter" || event.key === ",") {
     event.preventDefault();
