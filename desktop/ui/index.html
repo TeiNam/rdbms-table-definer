@@ -43,6 +43,7 @@
       <header class="app-head">
         <svg class="icon brand" aria-hidden="true"><use href="#i-table" /></svg>
         <h1>Table Definer</h1>
+        <button type="button" class="update-badge" id="update-badge" hidden></button>
       </header>
 
       <main class="main">
@@ -302,6 +303,38 @@
             <svg class="icon" aria-hidden="true"><use href="#i-save" /></svg><span data-i18n="editor.save">저장</span>
           </button>
         </div>
+      </footer>
+    </dialog>
+
+    <!-- 설정 팝업: 메뉴 "설정…"(⌘,) -->
+    <dialog id="settings-dialog" class="dialog settings-dialog" aria-labelledby="settings-dialog-title">
+      <header class="dialog-head">
+        <h2 id="settings-dialog-title" data-i18n="settings.title">설정</h2>
+      </header>
+      <div class="dialog-body">
+        <div class="field">
+          <span class="label" id="lang-label" data-i18n="settings.language">언어</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="lang-label">
+            <label><input type="radio" name="language" value="ko" /><span>한국어</span></label>
+            <label><input type="radio" name="language" value="en" /><span>English</span></label>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label" data-i18n="settings.update">업데이트</span>
+          <p class="mono" id="settings-version"></p>
+          <div class="row">
+            <button type="button" class="btn" id="btn-check-update" data-i18n="settings.check">업데이트 확인</button>
+            <label class="check"><input type="checkbox" id="auto-update" /><span data-i18n="settings.auto">시작할 때 자동 확인</span></label>
+          </div>
+          <div class="update-result" id="update-result" role="status" aria-live="polite">
+            <span id="update-message"></span>
+            <button type="button" class="btn btn-accent" id="btn-open-release" hidden data-i18n="settings.openPage">다운로드 페이지 열기</button>
+          </div>
+        </div>
+      </div>
+      <footer class="dialog-foot">
+        <span></span>
+        <button type="button" class="btn" id="btn-settings-close" data-i18n="settings.close">닫기</button>
       </footer>
     </dialog>
 

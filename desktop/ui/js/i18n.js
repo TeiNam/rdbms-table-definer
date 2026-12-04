@@ -138,7 +138,7 @@ const DICT = {
     "settings.checking": "확인 중…",
     "settings.auto": "시작할 때 자동 확인",
     "settings.latest": "최신 버전입니다.",
-    "settings.newer": "새 버전 v{v} 가 있습니다.",
+    "settings.newer": "새 버전이 있습니다: v{v}",
     "settings.openPage": "다운로드 페이지 열기",
     "settings.checkFailed": "확인하지 못했습니다: {err}",
     "settings.close": "닫기",

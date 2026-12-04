@@ -1,0 +1,107 @@
+// 설정 팝업 — 언어(즉시 반영)·업데이트 확인·시작할 때 자동 확인. 메뉴 "설정…"(⌘,)으로 연다.
+
+import { $, setState, tauri } from "./state.js";
+import { setLang, t } from "./i18n.js";
+
+const { invoke } = tauri.core;
+const box = $("settings-dialog");
+
+let settings = Object.freeze({ language: "ko", checkUpdatesOnStartup: true });
+let version = "";
+let update = null; // 마지막 확인 결과 { kind: "latest" | "newer" | "error", info?, err? }
+
+async function save(patch) {
+  settings = Object.freeze({ ...settings, ...patch });
+  try {
+    settings = Object.freeze(await invoke("save_settings", { settings }));
+  } catch (err) {
+    showResult({ kind: "error", err });
+  }
+}
+
+function showResult(result) {
+  update = result;
+  renderResult();
+}
+
+function renderResult() {
+  const msg = $("update-message");
+  const open = $("btn-open-release");
+  $("update-result").dataset.state = update?.kind ?? "";
+  open.hidden = update?.kind !== "newer";
+  msg.textContent = !update
+    ? ""
+    : update.kind === "error"
+      ? t("settings.checkFailed", { err: update.err })
+      : update.kind === "newer"
+        ? t("settings.newer", { v: update.info.latest.replace(/^v/, "") })
+        : t("settings.latest");
+}
+
+function render() {
+  for (const r of box.querySelectorAll('input[name="language"]')) r.checked = r.value === settings.language;
+  $("auto-update").checked = settings.checkUpdatesOnStartup;
+  $("settings-version").textContent = t("settings.current", { v: version });
+  renderResult();
+}
+
+/** 업데이트 확인 — 수동은 결과를 보여주고, 자동(quiet)은 새 버전일 때만 헤더 배지를 띄운다 */
+export async function checkUpdate({ quiet = false } = {}) {
+  const btn = $("btn-check-update");
+  if (!quiet) {
+    btn.disabled = true;
+    btn.textContent = t("settings.checking");
+  }
+  try {
+    const info = await invoke("check_update");
+    if (!quiet) showResult({ kind: info.hasUpdate ? "newer" : "latest", info });
+    showBadge(info);
+  } catch (err) {
+    if (!quiet) showResult({ kind: "error", err });
+  } finally {
+    btn.disabled = false;
+    btn.textContent = t("settings.check");
+  }
+}
+
+let badgeInfo = null;
+function showBadge(info) {
+  badgeInfo = info?.hasUpdate ? info : null;
+  const badge = $("update-badge");
+  badge.hidden = !badgeInfo;
+  if (badgeInfo) badge.textContent = t("app.updateBadge", { v: badgeInfo.latest.replace(/^v/, "") });
+}
+
+function openRelease(info) {
+  if (info?.url) invoke("open_release_page", { url: info.url }).catch((err) => showResult({ kind: "error", err }));
+}
+
+export function openSettings() {
+  render();
+  box.showModal();
+}
+
+/** 언어가 바뀐 뒤 이 모듈이 그린 동적 문구를 다시 그린다 */
+export function refreshSettingsText() {
+  render();
+  showBadge(badgeInfo);
+}
+
+export async function initSettings(initial) {
+  settings = Object.freeze({ language: initial.language, checkUpdatesOnStartup: initial.checkUpdatesOnStartup });
+  version = await invoke("get_version").catch(() => "");
+  for (const r of box.querySelectorAll('input[name="language"]')) {
+    r.addEventListener("change", async () => {
+      await save({ language: r.value });
+      setLang(r.value);
+      refreshSettingsText();
+      setState({}); // 목록·버튼 문구 다시 그리기
+    });
+  }
+  $("auto-update").addEventListener("change", (e) => save({ checkUpdatesOnStartup: e.target.checked }));
+  $("btn-check-update").addEventListener("click", () => checkUpdate());
+  $("btn-open-release").addEventListener("click", () => openRelease(update?.info));
+  $("update-badge").addEventListener("click", () => openRelease(badgeInfo));
+  $("btn-settings-close").addEventListener("click", () => box.close());
+  if (settings.checkUpdatesOnStartup) checkUpdate({ quiet: true });
+}

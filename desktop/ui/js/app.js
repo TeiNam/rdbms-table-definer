@@ -5,6 +5,7 @@ import { detectLang, setLang, t } from "./i18n.js";
 import { bindList, renderList } from "./list.js";
 import { initEditor, openEditor } from "./editor.js";
 import { initRunner, runBatch } from "./runner.js";
+import { initSettings, openSettings } from "./settings.js";
 
 const { invoke } = tauri.core;
 const dialog = tauri.dialog;
@@ -52,15 +53,29 @@ async function initLanguage() {
     await invoke("save_settings", { settings: { ...settings, language: lang } }).catch(() => {});
   }
   setLang(lang);
-  return settings;
+  return { ...settings, language: lang };
+}
+
+/** 메뉴 이벤트 — 다른 팝업이 열려 있으면 겹치지 않게 무시한다 */
+function onMenu(open) {
+  return () => {
+    if (document.querySelector("dialog[open]")) return;
+    open();
+  };
 }
 
 async function init() {
-  await initLanguage().catch(() => setLang(detectLang(navigator.language)));
+  const fallback = { language: detectLang(navigator.language), checkUpdatesOnStartup: true };
+  const settings = await initLanguage().catch(() => {
+    setLang(fallback.language);
+    return fallback;
+  });
   subscribe(render);
   bindList();
   initEditor(onProfilesChanged);
   initRunner();
+  await initSettings(settings);
+  tauri.event.listen("menu://settings", onMenu(openSettings));
   $("btn-new").addEventListener("click", () => openEditor(null));
   $("btn-output-dir").addEventListener("click", chooseOutputDir);
   $("btn-run-selected").addEventListener("click", () => runBatch(getState().selectedIds));
