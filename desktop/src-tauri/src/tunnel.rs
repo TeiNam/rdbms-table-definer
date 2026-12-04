@@ -1,10 +1,11 @@
-//! SSH 터널 실행 — 시스템 ssh 를 띄우고, 로컬 포트가 열릴 때까지 기다리고, 끝나면 종료한다.
+//! SSH 터널 실행 — 시스템 ssh 를 띄우고, ssh 가 포워딩을 열었다고 알릴 때까지 기다리고, 끝나면 종료한다.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -14,35 +15,71 @@ use tokio::task::JoinHandle;
 use crate::profile::SshTunnel;
 use crate::runner::{BatchEvent, Stream, decode_line};
 use crate::ssh::{
-    AUTO_PORT_ATTEMPTS, READY_TIMEOUT, askpass_env, is_port_conflict, pick_free_port,
-    port_available, ssh_args,
+    AUTO_PORT_ATTEMPTS, READY_TIMEOUT, askpass_env, is_debug_line, is_forward_ready,
+    is_port_conflict, pick_free_port, port_available, ssh_args,
 };
 
-/// 준비 확인·stderr 대기 간격
+/// stderr·종료 확인 간격
 const POLL: Duration = Duration::from_millis(200);
 /// 준비된 뒤의 ssh stderr 는 마지막 몇 줄만 모아 두었다가 닫을 때 보여준다
 const TAIL_LINES: usize = 20;
-/// 닫을 때 남은 stderr 를 기다리는 시간
+/// ssh 가 끝난 뒤(또는 닫을 때) 남은 stderr 를 기다리는 시간 — 자식이 파이프를 쥐고 있어도 멈추지 않게
 const CLOSE_DRAIN: Duration = Duration::from_secs(1);
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 type Emit<'a> = &'a (dyn Fn(BatchEvent) + Sync);
+type SharedChild = Arc<tokio::sync::Mutex<Child>>;
 
-/// 열려 있는 터널. drop 되면 ssh 를 kill 한다 (kill_on_drop)
+/// 열려 있는 터널의 ssh — 앱이 종료될 때(`kill_all_tunnels`) 한꺼번에 끝낸다.
+/// Tauri 는 종료할 때 async 작업을 drop 하지 않으므로 kill_on_drop 만으로는 ssh 가 남는다.
+static LIVE_TUNNELS: LazyLock<Mutex<HashMap<u64, SharedChild>>> = LazyLock::new(Default::default);
+static NEXT_TUNNEL_KEY: AtomicU64 = AtomicU64::new(1);
+
+/// 앱 종료 시 호출 — 열려 있는 모든 터널의 ssh 를 끝낸다 (동기, 이벤트 루프 스레드에서 호출)
+pub fn kill_all_tunnels() {
+    let children: Vec<SharedChild> = LIVE_TUNNELS
+        .lock()
+        .map(|mut live| live.drain().map(|(_, c)| c).collect())
+        .unwrap_or_default();
+    for child in children {
+        // close() 가 잡고 있으면 그쪽에서 이미 끝내는 중이다
+        if let Ok(mut c) = child.try_lock() {
+            let _ = c.start_kill();
+        }
+    }
+}
+
+/// 열려 있는 터널. drop 되거나 close 하면 ssh 를 끝낸다
 pub struct Tunnel {
     pub local_port: u16,
-    child: Child,
+    key: u64,
+    child: SharedChild,
     tail: Arc<Mutex<VecDeque<String>>>,
     drain: JoinHandle<()>,
+}
+
+impl Drop for Tunnel {
+    fn drop(&mut self) {
+        // 목록에서 빼면 마지막 참조가 사라져 kill_on_drop 이 동작한다
+        if let Ok(mut live) = LIVE_TUNNELS.lock() {
+            live.remove(&self.key);
+        }
+    }
 }
 
 impl Tunnel {
     /// ssh 를 종료하고, 준비된 뒤에 나온 ssh 메시지를 로그로 보낸다
     pub async fn close(mut self, profile_id: &str, emit: Emit<'_>) {
-        let _ = self.child.start_kill();
-        let _ = self.child.wait().await;
+        if let Ok(mut live) = LIVE_TUNNELS.lock() {
+            live.remove(&self.key);
+        }
+        {
+            let mut child = self.child.lock().await;
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+        }
         let _ = tokio::time::timeout(CLOSE_DRAIN, &mut self.drain).await;
         let lines: Vec<String> = self
             .tail
@@ -73,8 +110,9 @@ pub fn ssh_binary() -> PathBuf {
     PathBuf::from(if cfg!(windows) { "ssh.exe" } else { "ssh" })
 }
 
-/// 터널을 연다. 비밀값이 있으면 앱 실행 파일(`exe`)을 askpass 로 쓴다
-#[allow(clippy::too_many_arguments)]
+/// 터널을 연다. 비밀값이 있으면 앱 실행 파일(`exe`)을 askpass 로 쓴다.
+/// `reserved` 는 자동 포트에서 뺄 포트(다른 프로필의 고정 로컬 포트)
+#[allow(clippy::too_many_arguments)] // 한 번의 실행에 필요한 값들 — 묶을 공통 단위가 아직 없다
 pub async fn open_tunnel(
     ssh_bin: &Path,
     t: &SshTunnel,
@@ -102,7 +140,7 @@ pub async fn open_tunnel(
     .await
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)] // open_tunnel + 테스트용 timeout·추가 옵션
 pub(crate) async fn open_tunnel_with(
     ssh_bin: &Path,
     t: &SshTunnel,
@@ -146,6 +184,28 @@ pub(crate) async fn open_tunnel_with(
     Err(last_error)
 }
 
+/// stderr 한 줄 처리 — debug 줄은 숨기고, 나머지는 로그로 보내며 마지막 줄을 기억한다
+struct StderrState<'a> {
+    profile_id: &'a str,
+    emit: Emit<'a>,
+    port: u16,
+    last_line: String,
+    ready: bool,
+}
+
+impl StderrState<'_> {
+    fn push(&mut self, raw: &[u8]) {
+        let line = decode_line(raw);
+        if is_forward_ready(&line, self.port) {
+            self.ready = true;
+        }
+        if !is_debug_line(&line) && !line.is_empty() {
+            emit_ssh(self.emit, self.profile_id, line.clone());
+            self.last_line = line;
+        }
+    }
+}
+
 async fn attempt(
     bin: &Path,
     args: &[OsString],
@@ -174,31 +234,56 @@ async fn attempt(
         .ok_or_else(|| AttemptError::Failed("ssh stderr 파이프 없음".into()))?;
     let mut reader = BufReader::new(stderr);
     let mut buf = Vec::new();
-    let mut last_line = String::new();
-    let mut stderr_open = true;
+    let mut state = StderrState {
+        profile_id,
+        emit,
+        port,
+        last_line: String::new(),
+        ready: false,
+    };
     let deadline = Instant::now() + timeout;
 
     loop {
-        if tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .is_ok()
-        {
-            return Ok(ready(child, reader, port));
+        // 준비 판정은 ssh 자신의 "Local forwarding listening on 127.0.0.1 port N" 줄로만 한다 —
+        // 포트에 접속되는지로 판정하면 그 사이 다른 프로그램이 잡은 포트를 터널로 착각할 수 있다
+        if state.ready {
+            return match child.try_wait() {
+                Ok(None) => Ok(ready(child, reader, port)),
+                _ => Err(AttemptError::Failed(format!(
+                    "SSH 터널 실패: ssh 가 바로 끝났습니다 — {}",
+                    state.last_line
+                ))),
+            };
         }
         if let Ok(Some(status)) = child.try_wait() {
-            // 남은 stderr 를 마저 읽어 이유를 보여준다
-            while stderr_open {
-                buf.clear();
-                match reader.read_until(b'\n', &mut buf).await {
-                    Ok(0) | Err(_) => stderr_open = false,
-                    Ok(_) => last_line = push_line(&buf, profile_id, emit),
+            // 남은 stderr 를 마저 읽되, 자식이 파이프를 쥐고 있어도 오래 기다리지 않는다
+            let _ = tokio::time::timeout(CLOSE_DRAIN, async {
+                loop {
+                    match reader.read_until(b'\n', &mut buf).await {
+                        Ok(0) | Err(_) => {
+                            if !buf.is_empty() {
+                                state.push(&buf);
+                                buf.clear();
+                            }
+                            return;
+                        }
+                        Ok(_) => {
+                            state.push(&buf);
+                            buf.clear();
+                        }
+                    }
                 }
+            })
+            .await;
+            let code = status.code().unwrap_or(-1);
+            if code == 0 {
+                return Err(AttemptError::Failed(format!(
+                    "SSH 터널이 준비되기 전에 ssh 가 끝났습니다 (exit 0) — ~/.ssh/config 의 ForkAfterAuthentication·ControlMaster 설정을 확인하세요 {}",
+                    state.last_line
+                )));
             }
-            let msg = format!(
-                "SSH 터널 실패 (exit {}): {last_line}",
-                status.code().unwrap_or(-1)
-            );
-            return Err(if is_port_conflict(&last_line) {
+            let msg = format!("SSH 터널 실패 (exit {code}): {}", state.last_line);
+            return Err(if is_port_conflict(&state.last_line) {
                 AttemptError::PortConflict(msg)
             } else {
                 AttemptError::Failed(msg)
@@ -208,30 +293,21 @@ async fn attempt(
             let _ = child.start_kill();
             let _ = child.wait().await;
             return Err(AttemptError::Failed(format!(
-                "SSH 터널이 {}초 안에 준비되지 않았습니다",
-                timeout.as_secs_f32()
+                "SSH 터널이 {}초 안에 준비되지 않았습니다 {}",
+                timeout.as_secs_f32(),
+                state.last_line
             )));
-        }
-        if !stderr_open {
-            tokio::time::sleep(POLL).await;
-            continue;
         }
         // read_until 은 시간 초과로 끊겨도 읽은 바이트를 buf 에 남기므로 다음 회차에 이어 읽는다
         match tokio::time::timeout(POLL, reader.read_until(b'\n', &mut buf)).await {
-            Ok(Ok(0)) | Ok(Err(_)) => stderr_open = false,
+            Ok(Ok(0)) | Ok(Err(_)) => tokio::time::sleep(POLL).await, // stderr 닫힘 — 종료를 기다린다
             Ok(Ok(_)) => {
-                last_line = push_line(&buf, profile_id, emit);
+                state.push(&buf);
                 buf.clear();
             }
             Err(_) => {}
         }
     }
-}
-
-fn push_line(buf: &[u8], profile_id: &str, emit: Emit<'_>) -> String {
-    let line = decode_line(buf);
-    emit_ssh(emit, profile_id, line.clone());
-    line
 }
 
 /// 준비된 뒤: stderr 는 배경에서 마지막 몇 줄만 모아 둔다 (파이프가 차서 ssh 가 멈추지 않게)
@@ -245,18 +321,28 @@ fn ready(child: Child, mut reader: BufReader<ChildStderr>, port: u16) -> Tunnel 
             match reader.read_until(b'\n', &mut buf).await {
                 Ok(0) | Err(_) => return,
                 Ok(_) => {
+                    let line = decode_line(&buf);
+                    if is_debug_line(&line) {
+                        continue;
+                    }
                     if let Ok(mut t) = sink.lock() {
                         if t.len() == TAIL_LINES {
                             t.pop_front();
                         }
-                        t.push_back(decode_line(&buf));
+                        t.push_back(line);
                     }
                 }
             }
         }
     });
+    let child: SharedChild = Arc::new(tokio::sync::Mutex::new(child));
+    let key = NEXT_TUNNEL_KEY.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut live) = LIVE_TUNNELS.lock() {
+        live.insert(key, Arc::clone(&child));
+    }
     Tunnel {
         local_port: port,
+        key,
         child,
         tail,
         drain,
@@ -435,6 +521,166 @@ mod tests {
         assert!(!alive, "ssh 프로세스가 남아 있음");
     }
 
+    fn python3_available() -> bool {
+        std::process::Command::new("python3")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    }
+
+    /// -L 포트에 리스너를 띄우는 python 스크립트 (가짜 ssh 가 쓰거나, 백그라운드 '남의 리스너' 로 쓴다)
+    fn listener_script(dir: &Path) -> PathBuf {
+        let py = dir.join("listen.py");
+        std::fs::write(&py, "import socket,sys\na=sys.argv[sys.argv.index('-L')+1].split(':')\ns=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\ns.bind((a[0],int(a[1])));s.listen()\nsys.stderr.write('debug1: Local forwarding listening on 127.0.0.1 port %s.\\n' % a[1]);sys.stderr.flush()\nwhile True: s.accept()[0].close()\n").unwrap();
+        py
+    }
+
+    fn kill_pid_file(pid_file: &Path) {
+        if let Ok(pid) = std::fs::read_to_string(pid_file) {
+            let _ = std::process::Command::new("kill").arg(pid.trim()).status();
+        }
+    }
+
+    #[tokio::test]
+    async fn tunnel_rejects_foreign_listener_when_ssh_exited() {
+        // ssh 가 포트를 열기 전에 다른 프로그램이 그 포트를 잡고, ssh 는 포워딩 실패로 끝난 상황
+        if !python3_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let py = listener_script(dir.path());
+        let pid_file = dir.path().join("foreign.pid");
+        let bin = fake_ssh(
+            dir.path(),
+            &format!(
+                "python3 '{}' \"$@\" 2>/dev/null & echo $! > '{}'; sleep 0.5; echo 'Warning: remote port forwarding failed' >&2; exit 255",
+                py.display(),
+                pid_file.display()
+            ),
+        );
+        let emit = |_| {};
+        let result = open_tunnel_with(
+            &bin,
+            &agent(None),
+            "db",
+            3306,
+            None,
+            Path::new("/x"),
+            "1",
+            &emit,
+            READY_TIMEOUT,
+            &[],
+            &[],
+        )
+        .await;
+        kill_pid_file(&pid_file);
+        assert!(result.is_err(), "남의 리스너를 터널로 착각함");
+    }
+
+    #[tokio::test]
+    async fn tunnel_exit_returns_promptly_even_if_stderr_held_open() {
+        // ProxyCommand 같은 자식이 stderr 를 쥐고 남아 EOF 가 오지 않아도 멈추지 않아야 한다
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("holder.pid");
+        let bin = fake_ssh(
+            dir.path(),
+            &format!(
+                "sleep 30 & echo $! > '{}'; echo 'Permission denied (publickey).' >&2; exit 255",
+                pid_file.display()
+            ),
+        );
+        let emit = |_| {};
+        let started = std::time::Instant::now();
+        let t = agent(None);
+        let run = open_tunnel_with(
+            &bin,
+            &t,
+            "db",
+            3306,
+            None,
+            Path::new("/x"),
+            "1",
+            &emit,
+            READY_TIMEOUT,
+            &[],
+            &[],
+        );
+        let result = tokio::time::timeout(Duration::from_secs(8), run).await;
+        kill_pid_file(&pid_file);
+        let err = result.expect("stderr 를 기다리다 멈춤").err().unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(err.contains("Permission denied"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn tunnel_exit_zero_before_ready_is_explained() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = fake_ssh(dir.path(), "exit 0");
+        let emit = |_| {};
+        let err = open_tunnel_with(
+            &bin,
+            &agent(None),
+            "db",
+            3306,
+            None,
+            Path::new("/x"),
+            "1",
+            &emit,
+            READY_TIMEOUT,
+            &[],
+            &[],
+        )
+        .await
+        .err()
+        .unwrap();
+        assert!(
+            err.contains("ControlMaster") || err.contains("준비되기 전에"),
+            "{err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn kill_all_tunnels_stops_live_tunnel() {
+        // 앱 종료(RunEvent::Exit) 때 부르는 정리 함수 — 열린 터널의 ssh 를 끝내 포트를 놓아야 한다
+        if !python3_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let py = listener_script(dir.path());
+        let bin = fake_ssh(
+            dir.path(),
+            &format!("exec python3 '{}' \"$@\"", py.display()),
+        );
+        let emit = |_| {};
+        let tunnel = open_tunnel_with(
+            &bin,
+            &agent(None),
+            "db",
+            3306,
+            None,
+            Path::new("/x"),
+            "1",
+            &emit,
+            READY_TIMEOUT,
+            &[],
+            &[],
+        )
+        .await
+        .unwrap();
+        let port = tunnel.local_port;
+        kill_all_tunnels();
+        let mut freed = false;
+        for _ in 0..20 {
+            if crate::ssh::port_available(port) {
+                freed = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(freed, "kill_all_tunnels 뒤에도 포트가 열려 있음");
+        drop(tunnel);
+    }
+
     /// 실제 sshd·MySQL 로 확인하는 종단 테스트 — `TD_E2E_*` 환경변수가 있을 때만 의미가 있다.
     /// 실행: README 의 Docker 절차 참고, `cargo test --lib -- --ignored tunnel_e2e`
     #[tokio::test]
@@ -547,6 +793,38 @@ mod tests {
             "닫은 터널 포트가 남아 있음"
         );
 
+        // ⑤ 사용자 config 가 연결 공유(ControlMaster auto + ControlPersist)를 켜 둬도 닫으면 포워딩이 남지 않는다
+        let cfg_dir = tempfile::tempdir().unwrap();
+        let cfg = cfg_dir.path().join("config");
+        std::fs::write(&cfg, format!(
+            "Host *\n  ControlMaster auto\n  ControlPersist 120\n  ControlPath {}/cm-%C\n  UserKnownHostsFile {}\n",
+            cfg_dir.path().display(), var("TD_E2E_KNOWN_HOSTS")
+        )).unwrap();
+        let shared_extra: Vec<OsString> = vec!["-F".into(), cfg.into_os_string()];
+        let t = tunnel(SshAuth::KeyFile, Some(var("TD_E2E_SSH_KEY")));
+        let shared = open_tunnel_with(
+            &super::ssh_binary(),
+            &t,
+            &db_host,
+            3306,
+            None,
+            &exe,
+            "e2e",
+            &emit,
+            READY_TIMEOUT,
+            &[],
+            &shared_extra,
+        )
+        .await
+        .expect("연결 공유 config 에서도 터널이 열려야 함");
+        let shared_port = shared.local_port;
+        shared.close("e2e", &emit).await;
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(
+            crate::ssh::port_available(shared_port),
+            "ControlPersist 때문에 포워딩이 남음"
+        );
+
         // ④ 틀린 비밀번호는 빠르게 실패
         let started = std::time::Instant::now();
         let err = open(tunnel(SshAuth::Password, None), Some("wrong".into()))
@@ -569,7 +847,7 @@ mod tests {
         }
         let dir = tempfile::tempdir().unwrap();
         let py = dir.path().join("listen.py");
-        std::fs::write(&py, "import socket,sys\na=sys.argv[sys.argv.index('-L')+1].split(':')\ns=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\ns.bind((a[0],int(a[1])));s.listen()\nwhile True: s.accept()[0].close()\n").unwrap();
+        std::fs::write(&py, "import socket,sys\na=sys.argv[sys.argv.index('-L')+1].split(':')\ns=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)\ns.bind((a[0],int(a[1])));s.listen()\nsys.stderr.write('debug1: Local forwarding listening on 127.0.0.1 port %s.\\n' % a[1]);sys.stderr.flush()\nwhile True: s.accept()[0].close()\n").unwrap();
         let bin = fake_ssh(
             dir.path(),
             &format!("exec python3 '{}' \"$@\"", py.display()),

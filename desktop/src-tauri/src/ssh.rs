@@ -19,13 +19,28 @@ pub const AUTO_PORT_ATTEMPTS: usize = 3;
 pub const ASKPASS_FLAG_ENV: &str = "TD_DEFINER_ASKPASS";
 pub const ASKPASS_SECRET_ENV: &str = "TD_DEFINER_SSH_SECRET";
 
-/// 공통 옵션 (spec): 포워딩 실패 시 종료, 처음 보는 호스트 키만 자동 신뢰, 연결 유지·시간 제한
-const COMMON_OPTIONS: [&str; 4] = [
+/// 공통 옵션 (spec): 포워딩 실패 시 종료, 처음 보는 호스트 키만 자동 신뢰, 연결 유지·시간 제한.
+/// ControlMaster/ControlPath 는 사용자 config 의 연결 공유(ControlPersist)가 터널을 앱 밖으로 빼돌리지 않게 끈다
+const COMMON_OPTIONS: [&str; 6] = [
     "ExitOnForwardFailure=yes",
     "StrictHostKeyChecking=accept-new",
     "ServerAliveInterval=30",
     "ConnectTimeout=15",
+    "ControlMaster=no",
+    "ControlPath=none",
 ];
+
+/// ssh 가 `-v` 로 알려 주는 "포워딩 준비됨" 줄 — 이 줄이 나와야 그 포트를 ssh 가 직접 연 것으로 본다
+pub fn is_forward_ready(stderr_line: &str, local_port: u16) -> bool {
+    stderr_line.contains(&format!(
+        "Local forwarding listening on 127.0.0.1 port {local_port}."
+    ))
+}
+
+/// `-v` 디버그 줄 — 로그 화면에는 보여주지 않는다
+pub fn is_debug_line(stderr_line: &str) -> bool {
+    stderr_line.starts_with("debug")
+}
 
 /// 로컬 포워딩 지정 — 항상 127.0.0.1 에만 bind 한다. IPv6 DB 주소는 대괄호로 감싼다
 pub fn forward_spec(local_port: u16, db_host: &str, db_port: u16) -> String {
@@ -46,15 +61,23 @@ pub fn ssh_args(
     local_port: u16,
     use_askpass: bool,
 ) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec!["-N".into(), "-T".into()];
+    // -v: 준비 신호("Local forwarding listening on ...")를 받으려고 켠다 (debug 줄은 화면에 안 보임)
+    let mut args: Vec<OsString> = vec!["-N".into(), "-T".into(), "-v".into()];
     let mut opt = |value: &str| args.extend(["-o".into(), OsString::from(value)]);
     COMMON_OPTIONS.iter().for_each(|o| opt(o));
     if !use_askpass {
         // 대화형 질문 없이 바로 실패하게 (agent·암호 없는 키)
         opt("BatchMode=yes");
     }
-    if t.auth == SshAuth::Password {
-        opt("PreferredAuthentications=password,keyboard-interactive");
+    match t.auth {
+        SshAuth::Password => {
+            opt("PreferredAuthentications=password,keyboard-interactive");
+            // 틀린 비밀번호를 여러 번 보내 계정이 잠기지 않게
+            opt("NumberOfPasswordPrompts=1");
+        }
+        // 공개키가 거부돼도 키 암호가 서버 로그인 비밀번호로 나가지 않게
+        SshAuth::KeyFile => opt("PreferredAuthentications=publickey"),
+        SshAuth::Agent => {}
     }
     if let (SshAuth::KeyFile, Some(key)) = (t.auth, &t.key_file) {
         args.extend([
@@ -257,6 +280,36 @@ mod tests {
         let forward = &args[args.iter().position(|a| a == "-L").unwrap() + 1];
         assert!(forward.starts_with("127.0.0.1:"));
         assert_eq!(args.iter().filter(|a| *a == "-L").count(), 1);
+    }
+
+    #[test]
+    fn ssh_args_disable_connection_sharing() {
+        // ~/.ssh/config 의 ControlMaster/ControlPersist 가 터널을 앱 밖으로 빼돌리지 않게
+        let args = strs(&ssh_args(&agent(), "db", 3306, 15000, false));
+        assert!(has_pair(&args, "-o", "ControlMaster=no"));
+        assert!(has_pair(&args, "-o", "ControlPath=none"));
+    }
+
+    #[test]
+    fn ssh_args_keyfile_is_publickey_only() {
+        // 공개키가 거부돼도 키 암호가 서버 로그인 비밀번호로 나가지 않게
+        let t = SshTunnel {
+            auth: SshAuth::KeyFile,
+            key_file: Some("/k".into()),
+            ..agent()
+        };
+        let args = strs(&ssh_args(&t, "db", 3306, 15000, true));
+        assert!(has_pair(&args, "-o", "PreferredAuthentications=publickey"));
+    }
+
+    #[test]
+    fn ssh_args_password_tries_once() {
+        let t = SshTunnel {
+            auth: SshAuth::Password,
+            ..agent()
+        };
+        let args = strs(&ssh_args(&t, "db", 3306, 15000, true));
+        assert!(has_pair(&args, "-o", "NumberOfPasswordPrompts=1"));
     }
 
     #[test]

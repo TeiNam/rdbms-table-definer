@@ -26,6 +26,12 @@ pub fn run() {
             commands::delete_profile,
             runner::run_batch,
         ])
-        .run(tauri::generate_context!())
-        .expect("td-export 데스크톱 앱 실행 실패");
+        .build(tauri::generate_context!())
+        .expect("Table Definer 실행 실패")
+        .run(|_, event| {
+            // 종료할 때 async 작업은 drop 되지 않으므로, 열려 있는 SSH 터널을 직접 끝낸다
+            if let tauri::RunEvent::Exit = event {
+                tunnel::kill_all_tunnels();
+            }
+        });
 }
