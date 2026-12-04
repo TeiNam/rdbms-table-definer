@@ -64,6 +64,34 @@ pub enum Environment {
     Dev,
 }
 
+/// SSH 인증 방식
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SshAuth {
+    /// ssh-agent·~/.ssh/config 를 그대로 따른다
+    Agent,
+    KeyFile,
+    Password,
+}
+
+/// SSH 터널(bastion) 설정 — 켜면 Endpoint·Port 는 bastion 에서 보이는 DB 주소다
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SshTunnel {
+    /// bastion 호스트 또는 ~/.ssh/config 별칭
+    pub host: String,
+    pub port: Option<u16>,
+    pub user: Option<String>,
+    pub auth: SshAuth,
+    pub key_file: Option<PathBuf>,
+    /// None 이면 실행할 때마다 빈 포트를 자동 할당
+    pub local_port: Option<u16>,
+}
+
+/// 터널에서 verify-full 을 막는 이유 — CLI 가 127.0.0.1 로 접속해 인증서 호스트 이름이 맞지 않는다
+pub const SSH_VERIFY_FULL_MSG: &str =
+    "SSH 터널에서는 호스트 이름 검증(verify-full)을 쓸 수 없습니다. verify-ca를 쓰세요.";
+
 /// 태그 하나의 최대 길이(문자 수)
 pub const MAX_TAG_LEN: usize = 32;
 
@@ -91,6 +119,9 @@ pub struct Profile {
     /// 자유 분류 태그 (1차 버전 파일에는 없음)
     #[serde(default)]
     pub tags: Vec<String>,
+    /// SSH 터널 (1·2차 버전 파일에는 없음)
+    #[serde(default)]
+    pub ssh: Option<SshTunnel>,
 }
 
 fn is_blank(s: &str) -> bool {
@@ -108,7 +139,15 @@ impl Profile {
             .filter(|t| !t.is_empty() && seen.insert(t.to_lowercase()))
             .map(String::from)
             .collect();
-        Profile { tags, ..self }
+        let ssh = self.ssh.clone().map(|t| SshTunnel {
+            host: t.host.trim().to_string(),
+            user: t
+                .user
+                .map(|u| u.trim().to_string())
+                .filter(|u| !u.is_empty()),
+            ..t
+        });
+        Profile { tags, ssh, ..self }
     }
 
     /// 저장 전 검증. `others` 는 저장소의 전체 목록 (자기 자신 포함 가능).
@@ -127,6 +166,9 @@ impl Profile {
         }
         if self.db_type == DbKind::Postgres && self.database.as_deref().is_none_or(is_blank) {
             return Err("PostgreSQL 은 Database 를 입력해야 합니다".into());
+        }
+        if let Some(t) = &self.ssh {
+            validate_ssh(t, self.ssl_mode)?;
         }
         if self.tags.iter().any(|t| t.chars().count() > MAX_TAG_LEN) {
             return Err(format!("태그는 {MAX_TAG_LEN}자 이하여야 합니다"));
@@ -149,6 +191,30 @@ impl Profile {
         }
         Ok(())
     }
+}
+
+/// SSH 설정 검증 — host·user 가 `-` 로 시작하면 ssh 옵션으로 해석되므로 거절한다
+fn validate_ssh(t: &SshTunnel, ssl_mode: Option<SslMode>) -> Result<(), String> {
+    let host = t.host.trim();
+    if host.is_empty() {
+        return Err("SSH 호스트를 입력하세요".into());
+    }
+    if host.starts_with('-') {
+        return Err("SSH 호스트는 '-' 로 시작할 수 없습니다".into());
+    }
+    if t.user.as_deref().is_some_and(|u| u.trim().starts_with('-')) {
+        return Err("SSH 사용자는 '-' 로 시작할 수 없습니다".into());
+    }
+    if t.port == Some(0) || t.local_port == Some(0) {
+        return Err("SSH 포트와 로컬 포트는 1~65535 사이여야 합니다".into());
+    }
+    if t.auth == SshAuth::KeyFile && t.key_file.is_none() {
+        return Err("SSH 키 파일을 선택하세요".into());
+    }
+    if ssl_mode == Some(SslMode::VerifyFull) {
+        return Err(SSH_VERIFY_FULL_MSG.into());
+    }
+    Ok(())
 }
 
 const WINDOWS_RESERVED: [&str; 22] = [
@@ -259,7 +325,133 @@ mod tests {
             skip_definer: false,
             environment: None,
             tags: Vec::new(),
+            ssh: None,
         }
+    }
+
+    fn tunnel() -> SshTunnel {
+        SshTunnel {
+            host: "bastion".into(),
+            port: None,
+            user: Some("ec2-user".into()),
+            auth: SshAuth::Agent,
+            key_file: None,
+            local_port: None,
+        }
+    }
+
+    #[test]
+    fn loads_profile_without_ssh() {
+        let json = r#"{"id":"1","name":"a","dbType":"mysql","endpoint":"h","port":null,
+            "user":"u","database":null,"targetDb":"","exceptTables":"","sslMode":null,
+            "sslCa":null,"skipDefiner":false,"environment":"prd","tags":[]}"#;
+        let p: Profile = serde_json::from_str(json).unwrap();
+        assert_eq!(p.ssh, None);
+    }
+
+    #[test]
+    fn ssh_serializes_camel_case() {
+        let t = SshTunnel {
+            auth: SshAuth::KeyFile,
+            key_file: Some("/k".into()),
+            ..tunnel()
+        };
+        let json = serde_json::to_string(&Profile {
+            ssh: Some(t),
+            ..mysql("1", "a")
+        })
+        .unwrap();
+        assert!(json.contains(r#""auth":"keyFile""#));
+        assert!(json.contains(r#""localPort":null"#));
+        assert!(json.contains(r#""keyFile":"/k""#));
+    }
+
+    #[test]
+    fn validate_ssh_rejects_dash_host_and_user() {
+        let p = Profile {
+            ssh: Some(SshTunnel {
+                host: "-oProxyCommand=x".into(),
+                ..tunnel()
+            }),
+            ..mysql("1", "a")
+        };
+        assert!(p.validate(&[]).unwrap_err().contains("SSH 호스트"));
+        let p = Profile {
+            ssh: Some(SshTunnel {
+                user: Some("-x".into()),
+                ..tunnel()
+            }),
+            ..mysql("1", "a")
+        };
+        assert!(p.validate(&[]).unwrap_err().contains("SSH 사용자"));
+        let p = Profile {
+            ssh: Some(SshTunnel {
+                host: " ".into(),
+                ..tunnel()
+            }),
+            ..mysql("1", "a")
+        };
+        assert!(p.validate(&[]).is_err());
+        let p = Profile {
+            ssh: Some(SshTunnel {
+                local_port: Some(0),
+                ..tunnel()
+            }),
+            ..mysql("1", "a")
+        };
+        assert!(p.validate(&[]).is_err());
+        assert!(
+            Profile {
+                ssh: Some(tunnel()),
+                ..mysql("1", "a")
+            }
+            .validate(&[])
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn validate_ssh_keyfile_requires_path() {
+        let p = Profile {
+            ssh: Some(SshTunnel {
+                auth: SshAuth::KeyFile,
+                ..tunnel()
+            }),
+            ..mysql("1", "a")
+        };
+        assert!(p.validate(&[]).unwrap_err().contains("키 파일"));
+    }
+
+    #[test]
+    fn validate_ssh_rejects_verify_full() {
+        let p = Profile {
+            ssh: Some(tunnel()),
+            ssl_mode: Some(SslMode::VerifyFull),
+            ..mysql("1", "a")
+        };
+        assert!(p.validate(&[]).unwrap_err().contains("verify-full"));
+        let p = Profile {
+            ssl_mode: Some(SslMode::VerifyCa),
+            ..p
+        };
+        assert!(p.validate(&[]).is_ok());
+    }
+
+    #[test]
+    fn tidy_ssh_blank_user_becomes_none() {
+        let t = SshTunnel {
+            host: " bastion ".into(),
+            user: Some("  ".into()),
+            ..tunnel()
+        };
+        let p = Profile {
+            ssh: Some(t),
+            ..mysql("1", "a")
+        }
+        .tidy();
+        let t = p.ssh.unwrap();
+        assert_eq!(t.host, "bastion");
+        assert_eq!(t.user, None);
     }
 
     #[test]

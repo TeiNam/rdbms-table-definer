@@ -97,6 +97,7 @@ mod tests {
             skip_definer: false,
             environment: None,
             tags: Vec::new(),
+            ssh: None,
         }
     }
 
