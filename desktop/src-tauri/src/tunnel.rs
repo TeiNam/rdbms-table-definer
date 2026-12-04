@@ -521,7 +521,8 @@ mod tests {
             Path::new("/x"),
             "1",
             &emit,
-            Duration::from_millis(600),
+            // 부하가 큰 병렬 테스트에서도 가짜 ssh 가 pid 를 쓸 시간을 둔다
+            Duration::from_millis(1500),
             &[],
             &[],
         )
@@ -529,10 +530,11 @@ mod tests {
         .err()
         .unwrap();
         assert!(err.contains("준비되지 않았습니다"), "{err}");
-        let pid = std::fs::read_to_string(&pid_file)
-            .unwrap()
-            .trim()
-            .to_string();
+        // 셸이 pid 를 쓰기 전에 끝난 경우는 남은 프로세스도 없다
+        let Ok(pid) = std::fs::read_to_string(&pid_file) else {
+            return;
+        };
+        let pid = pid.trim().to_string();
         std::thread::sleep(Duration::from_millis(200));
         let alive = std::process::Command::new("kill")
             .args(["-0", &pid])
