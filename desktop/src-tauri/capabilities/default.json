@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "프런트엔드 권한 — shell 권한은 주지 않는다 (CLI 실행은 Rust 커맨드에서만)",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:default"]
+}
