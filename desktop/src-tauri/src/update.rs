@@ -11,6 +11,8 @@ use tauri_plugin_opener::OpenerExt;
 use crate::i18n::{tr, trf};
 use crate::menu::REPO_URL;
 
+pub const HOME_URL: &str = "https://rastalion.dev";
+
 pub const RELEASES_API: &str =
     "https://api.github.com/repos/TeiNam/table-define-exporter/releases/latest";
 const USER_AGENT: &str = "table-definer";
@@ -120,6 +122,25 @@ pub fn open_release_page(app: AppHandle, tag: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// 정보 창·푸터의 링크 — 화면은 이름만 넘기고 주소는 앱에 고정한다
+pub fn link_url(target: &str) -> Result<&'static str, String> {
+    match target {
+        "home" => Ok(HOME_URL),
+        "repo" => Ok(REPO_URL),
+        _ => Err(tr(
+            "허용되지 않은 주소입니다",
+            "This address is not allowed",
+        )),
+    }
+}
+
+#[tauri::command]
+pub fn open_link(app: AppHandle, target: String) -> Result<(), String> {
+    app.opener()
+        .open_url(link_url(&target)?, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +222,16 @@ mod tests {
         assert!(!is_allowed_url(
             "https://github.com/TeiNam/table-define-exporter/releases\\..\\x"
         ));
+    }
+
+    #[test]
+    fn link_url_only_known_targets() {
+        assert_eq!(link_url("home").unwrap(), "https://rastalion.dev");
+        assert_eq!(
+            link_url("repo").unwrap(),
+            "https://github.com/TeiNam/table-define-exporter"
+        );
+        assert!(link_url("https://evil.example").is_err());
     }
 
     /// 실제 GitHub API 호출 — 기본 실행에서 제외 (`cargo test -- --ignored live_release`)

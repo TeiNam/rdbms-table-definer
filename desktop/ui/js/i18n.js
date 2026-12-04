@@ -167,6 +167,8 @@ const DICT = {
     "ssh.deleteAsk": "\"{name}\" SSH 접속을 삭제할까요?\n키체인에 저장된 비밀번호도 함께 삭제됩니다.",
     "ssh.deleteTitle": "SSH 접속 삭제",
     "ssh.close": "닫기",
+    "about.home": "홈페이지 (rastalion.dev)",
+    "about.repo": "GitHub 저장소",
   },
   en: {
     "app.updateBadge": "New version v{v}",
@@ -332,6 +334,8 @@ const DICT = {
     "ssh.deleteAsk": "Delete the SSH connection \"{name}\"?\nIts password in the keychain will be deleted too.",
     "ssh.deleteTitle": "Delete SSH connection",
     "ssh.close": "Close",
+    "about.home": "Homepage (rastalion.dev)",
+    "about.repo": "GitHub repository",
   },
 };
 

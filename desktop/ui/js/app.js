@@ -6,6 +6,7 @@ import { bindList, renderList } from "./list.js";
 import { initEditor, openEditor } from "./editor.js";
 import { initRunner, runBatch } from "./runner.js";
 import { initSettings, openSettings } from "./settings.js";
+import { initAbout, openAbout } from "./about.js";
 import { initSshConnections, openSshConnections, reloadConnections } from "./ssh-connections.js";
 
 const { invoke } = tauri.core;
@@ -79,6 +80,8 @@ async function init() {
   await initSettings(settings);
   tauri.event.listen("menu://settings", onMenu(openSettings));
   tauri.event.listen("menu://ssh-connections", onMenu(openSshConnections));
+  tauri.event.listen("menu://about", onMenu(openAbout));
+  initAbout(await invoke("get_version").catch(() => ""));
   $("btn-new").addEventListener("click", () => openEditor(null));
   $("btn-output-dir").addEventListener("click", chooseOutputDir);
   $("btn-run-selected").addEventListener("click", () => runBatch(getState().selectedIds));

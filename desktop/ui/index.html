@@ -37,6 +37,13 @@
       <symbol id="i-table" viewBox="0 0 24 24">
         <path d="M12 3v18" /><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M3 9h18" /><path d="M3 15h18" />
       </symbol>
+      <symbol id="i-home" viewBox="0 0 24 24">
+        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+        <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      </symbol>
+      <symbol id="i-github" viewBox="0 0 24 24">
+        <path fill="currentColor" stroke="none" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3" />
+      </symbol>
     </svg>
 
     <div class="app">
@@ -116,6 +123,19 @@
           </div>
         </section>
       </main>
+
+      <footer class="app-foot">
+        <span class="mono app-version"></span>
+        <span aria-hidden="true">·</span>
+        <span>Created by teinam</span>
+        <span aria-hidden="true">·</span>
+        <button type="button" class="link-icon" data-link="home" title="rastalion.dev" aria-label="rastalion.dev" data-i18n-attr="title:about.home;aria-label:about.home">
+          <svg class="icon" aria-hidden="true"><use href="#i-home" /></svg>
+        </button>
+        <button type="button" class="link-icon" data-link="repo" title="GitHub" aria-label="GitHub" data-i18n-attr="title:about.repo;aria-label:about.repo">
+          <svg class="icon" aria-hidden="true"><use href="#i-github" /></svg>
+        </button>
+      </footer>
     </div>
 
     <!-- 추가·편집 팝업: 바깥 클릭으로 닫히지 않는다 (dialog 기본 동작) -->
@@ -446,6 +466,28 @@
       <footer class="dialog-foot">
         <span></span>
         <button type="button" class="btn" id="btn-settings-close" data-i18n="settings.close">닫기</button>
+      </footer>
+    </dialog>
+
+    <!-- 정보 팝업: 기본 About 은 링크를 누를 수 없어 앱 안에서 그린다 -->
+    <dialog id="about-dialog" class="dialog about-dialog" aria-labelledby="about-title">
+      <div class="dialog-body about-body">
+        <img src="assets/icon.svg" alt="" width="72" height="72" />
+        <h2 id="about-title">Table Definer</h2>
+        <p class="mono app-version"></p>
+        <p class="help">Created by teinam · MIT</p>
+        <div class="about-links">
+          <button type="button" class="btn" data-link="home">
+            <svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>rastalion.dev</span>
+          </button>
+          <button type="button" class="btn" data-link="repo">
+            <svg class="icon" aria-hidden="true"><use href="#i-github" /></svg><span>GitHub</span>
+          </button>
+        </div>
+      </div>
+      <footer class="dialog-foot">
+        <span></span>
+        <button type="button" class="btn" id="btn-about-close" data-i18n="settings.close">닫기</button>
       </footer>
     </dialog>
 

@@ -52,6 +52,7 @@ pub fn run() {
             update::get_version,
             update::check_update,
             update::open_release_page,
+            update::open_link,
         ])
         .build(tauri::generate_context!())
         .expect("Table Definer failed to start")
