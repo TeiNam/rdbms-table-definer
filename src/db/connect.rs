@@ -50,6 +50,7 @@ use crate::model::{RunConfig, SslMode};
 ///     tls: Default::default(),
 ///     skip_definer: false,
 ///     source_label: None,
+///     connect_timeout: None,
 /// };
 /// let _options = mysql_options(&cfg);
 /// ```
@@ -101,6 +102,7 @@ pub fn mysql_options(config: &RunConfig) -> MySqlConnectOptions {
 ///     tls: Default::default(),
 ///     skip_definer: false,
 ///     source_label: None,
+///     connect_timeout: None,
 /// };
 /// let _options = pg_options(&cfg);
 /// ```
@@ -129,6 +131,9 @@ pub fn pg_options(config: &RunConfig) -> PgConnectOptions {
         None => options,
     }
 }
+
+/// 커넥션 풀 획득 기본 시간 제한 — sqlx 기본값과 같다 (`--connect-timeout` 미지정 시)
+pub const DEFAULT_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// 연결 오류에 덧붙일 해결 안내.
 ///

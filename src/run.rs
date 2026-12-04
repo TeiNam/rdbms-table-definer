@@ -86,6 +86,14 @@ struct Cli {
     #[arg(long = "source-label", value_name = "TEXT")]
     source_label: Option<String>,
 
+    /// 접속해서 스키마 목록만 확인하고 끝낸다 (파일을 만들지 않음) — 성공하면 `Connection OK: N schemas`
+    #[arg(long = "check-connection")]
+    check_connection: bool,
+
+    /// 접속 대기 시간 제한(초). 미지정 시 30초
+    #[arg(long = "connect-timeout", value_name = "SECS", value_parser = clap::value_parser!(u64).range(1..))]
+    connect_timeout: Option<u64>,
+
     /// 경고(건너뛴 객체·조회 실패)가 하나라도 있으면 출력 파일은 그대로 두고 실패(종료 코드 1)로
     /// 끝낸다 — 불완전한 출력을 성공으로 넘기면 안 되는 자동화용
     #[arg(long)]
@@ -123,6 +131,7 @@ impl Cli {
             tls: TlsOptions::new(self.ssl_mode, ssl_ca)?,
             skip_definer: self.skip_definer,
             source_label: self.source_label,
+            connect_timeout: self.connect_timeout.map(std::time::Duration::from_secs),
         })
     }
 }
@@ -225,6 +234,7 @@ pub async fn run() -> Result<()> {
 
     // CLI 오버라이드 변환 (clap ValueEnum이 입력값을 이미 검증)
     let strict = cli.strict;
+    let check_connection = cli.check_connection;
     let output_dir = cli.output_dir.clone();
     let overrides = cli.into_overrides()?;
 
@@ -254,6 +264,12 @@ pub async fn run() -> Result<()> {
         .get_schemas(&config)
         .await
         .context("스키마 목록 조회 실패")?;
+
+    if check_connection {
+        // 접속 검사만 — 파일을 만들지 않고 끝낸다 (데스크톱 앱이 이 줄을 읽는다)
+        tracing::info!("Connection OK: {} schemas", catalog.len());
+        return Ok(());
+    }
 
     if catalog.is_empty() {
         // 스키마가 비어있는 경우는 실패 경로: 기존 동작 유지 (exit 1 -> Err 반환)
@@ -370,6 +386,15 @@ mod tests {
         let ca = cli.into_overrides().unwrap().tls.ca.unwrap();
         assert!(ca.is_absolute());
         assert_eq!(ca, std::env::current_dir().unwrap().join("ca.pem"));
+    }
+
+    #[test]
+    fn connect_timeout_flag_parses() {
+        let cli =
+            Cli::try_parse_from(["td-export", "--check-connection", "--connect-timeout", "10"])
+                .unwrap();
+        assert!(cli.check_connection);
+        assert_eq!(cli.connect_timeout, Some(10));
     }
 
     #[test]

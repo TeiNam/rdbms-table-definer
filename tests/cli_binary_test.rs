@@ -87,3 +87,31 @@ fn missing_output_dir_fails_fast() {
     assert!(out.contains("출력 디렉터리가 없거나"), "출력: {out}");
     assert!(!out.contains("DB 연결 실패"), "출력: {out}");
 }
+
+#[test]
+fn check_connection_fails_fast_without_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = tmp.path().to_str().unwrap().to_string();
+    let args: Vec<&str> = [
+        "--check-connection",
+        "--connect-timeout",
+        "2",
+        "--output-dir",
+        &out,
+    ]
+    .into_iter()
+    .chain(CLOSED_PORT_ARGS)
+    .collect();
+    let started = Instant::now();
+    let (code, output) = run_cli(&args, &[("TD_EXPORT_PASSWORD", "x")]);
+    assert_eq!(code, Some(1), "출력: {output}");
+    assert!(
+        started.elapsed() < Duration::from_secs(8),
+        "시간 제한이 적용되지 않음: {output}"
+    );
+    assert_eq!(
+        std::fs::read_dir(tmp.path()).unwrap().count(),
+        0,
+        "검사 모드가 파일을 만듦"
+    );
+}

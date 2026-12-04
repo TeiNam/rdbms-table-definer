@@ -147,6 +147,7 @@ fn source_label_distinguishes_port_and_database() {
         tls: Default::default(),
         skip_definer: false,
         source_label: None,
+        connect_timeout: None,
     };
     // 기본 포트면 기존 파일명({endpoint}) 그대로
     assert_eq!(source_label(&config(DbType::MySql, 3306, None)), "db.local");
@@ -561,6 +562,7 @@ proptest! {
             tls: Default::default(),
             skip_definer: false,
             source_label: None,
+            connect_timeout: None,
         };
 
         let mut exporter = create_exporter(OutputFormat::Excel);

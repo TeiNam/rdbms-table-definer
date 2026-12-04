@@ -84,6 +84,8 @@ cargo build --release
 | `--skip-definer` | — | SQL 출력에서 MySQL 뷰·루틴의 `DEFINER=` 절을 뺌 — 다른 계정으로 실행할 때 (실행한 계정이 정의자가 됨) |
 | `--output-dir` | 현재 디렉터리 | 출력 파일을 쓸 디렉터리 (이미 있는 디렉터리여야 함) |
 | `--source-label` | — | 출력 파일 이름의 접속 라벨(`{endpoint}` 부분)을 이 값으로 지정 — SSH 터널처럼 실제 접속 주소가 원래 DB 주소와 다를 때 |
+| `--check-connection` | — | 접속해서 스키마 목록만 확인하고 끝냄 (`Connection OK: N schemas`, 파일 만들지 않음) |
+| `--connect-timeout` | 30 | 접속 대기 시간 제한(초) |
 | `--help` | — | 도움말 |
 | `--version` | — | 버전 정보 |
 

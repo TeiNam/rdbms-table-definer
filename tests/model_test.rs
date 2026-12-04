@@ -94,6 +94,7 @@ proptest! {
             tls: Default::default(),
             skip_definer: false,
             source_label: None,
+            connect_timeout: None,
         };
         let debug_output = format!("{:?}", config);
         // "password: \"<실제값>\"" 형태로 노출되지 않아야 함
@@ -126,6 +127,7 @@ proptest! {
             tls: Default::default(),
             skip_definer: false,
             source_label: None,
+            connect_timeout: None,
         };
         let debug_str = format!("{:?}", config);
         // password 필드 값이 [REDACTED]로 대체되었는지 확인
@@ -155,6 +157,7 @@ fn run_config_debug_redacts_password() {
         tls: Default::default(),
         skip_definer: false,
         source_label: None,
+        connect_timeout: None,
     };
     let debug_str = format!("{:?}", config);
     assert!(!debug_str.contains("super_secret_password"));
@@ -352,6 +355,7 @@ fn run_config_debug_includes_db_type_and_database() {
         tls: Default::default(),
         skip_definer: false,
         source_label: None,
+        connect_timeout: None,
     };
     let debug_str = format!("{:?}", config);
     assert!(debug_str.contains("db_type: Postgres"));

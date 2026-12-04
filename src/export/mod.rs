@@ -239,6 +239,7 @@ mod tests {
             tls: Default::default(),
             skip_definer: false,
             source_label: label.map(String::from),
+            connect_timeout: None,
         }
     }
 

@@ -99,6 +99,7 @@ fn run_config_strategy() -> impl Strategy<Value = RunConfig> {
                 tls: Default::default(),
                 skip_definer: false,
                 source_label: None,
+                connect_timeout: None,
             },
         )
 }
@@ -148,6 +149,7 @@ fn mysql_options_accepts_password_with_url_reserved_chars() {
         tls: Default::default(),
         skip_definer: false,
         source_label: None,
+        connect_timeout: None,
     };
     // 패닉 없이 반환되면 성공.
     let _opts = mysql_options(&cfg);
@@ -169,6 +171,7 @@ fn pg_options_accepts_password_with_url_reserved_chars() {
         tls: Default::default(),
         skip_definer: false,
         source_label: None,
+        connect_timeout: None,
     };
     let _opts = pg_options(&cfg);
 }
@@ -257,6 +260,7 @@ fn ssl_mode_maps_to_driver_modes_and_ca_requires_verify_mode() {
         tls: TlsOptions::new(Some(mode), None).unwrap(),
         skip_definer: false,
         source_label: None,
+        connect_timeout: None,
     };
     assert!(matches!(
         mysql_options(&cfg(SslMode::Prefer)).get_ssl_mode(),
@@ -283,6 +287,7 @@ fn ssl_mode_maps_to_driver_modes_and_ca_requires_verify_mode() {
         tls: TlsOptions::default(),
         skip_definer: false,
         source_label: None,
+        connect_timeout: None,
         ..cfg(SslMode::Require)
     };
     assert!(TlsOptions::default().mode.is_none());

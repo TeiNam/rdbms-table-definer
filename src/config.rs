@@ -26,6 +26,8 @@ pub struct CliOverrides {
     pub skip_definer: bool,
     /// `--source-label` (대화형으로 묻지 않음)
     pub source_label: Option<String>,
+    /// `--connect-timeout` (대화형으로 묻지 않음)
+    pub connect_timeout: Option<std::time::Duration>,
 }
 
 /// 비밀번호를 프롬프트 없이 넘길 때 쓰는 환경변수 (GUI·자동화용)
@@ -267,6 +269,7 @@ pub fn load_config(overrides: CliOverrides) -> Result<RunConfig, AppError> {
         tls: overrides.tls,
         skip_definer: overrides.skip_definer,
         source_label: overrides.source_label,
+        connect_timeout: overrides.connect_timeout,
     })
 }
 
