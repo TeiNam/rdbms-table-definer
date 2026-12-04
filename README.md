@@ -152,7 +152,12 @@ npm run tauri build   # 설치 파일 생성
 
 ### 검증 범위와 주의
 
-- macOS에서 직접 실행해 확인했습니다. Windows와 Linux는 CI에서 빌드와 단위 테스트까지만 확인합니다.
+- macOS에서 확인한 범위:
+  - 앱 빌드와 실행, 실제 키체인 저장·조회·삭제
+  - Docker MySQL 8.4·PostgreSQL 18에 앱과 같은 인자로 CLI를 실행
+  - 화면 흐름(Tauri API 목업 브라우저)
+- 실제 앱 창에서 프로필을 만들고 일괄 생성하는 클릭 흐름은 아직 자동 검증하지 않았습니다.
+- Windows와 Linux는 CI에서 빌드와 단위 테스트까지만 확인합니다.
 - 각 OS의 키체인이 동작하는지는 `cd desktop/src-tauri && cargo test -- --ignored keychain`으로 확인할 수 있습니다.
 - macOS에서 서명하지 않은 개발 빌드는 다시 빌드할 때마다 키체인 접근 허용 창이 다시 뜰 수 있습니다.
 - 접속할 수 없는 호스트는 연결 재시도 때문에 실패로 끝나기까지 약 30초가 걸립니다.

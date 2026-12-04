@@ -102,13 +102,16 @@ impl Profile {
         {
             return Err("CA 파일은 SSL 모드 verify-ca 또는 verify-full 과 함께 쓰세요".into());
         }
-        // 대소문자 무시 파일 시스템(macOS·Windows)에서 결과 폴더가 겹치지 않도록 대소문자 무시로 비교
-        let name = self.name.trim().to_lowercase();
+        // 실제 결과 폴더 이름으로, 대소문자 무시(macOS·Windows 파일 시스템)로 비교 — 겹치면 결과를 덮어쓴다
+        let folder = folder_name(&self.name).to_lowercase();
         if others
             .iter()
-            .any(|o| o.id != self.id && o.name.trim().to_lowercase() == name)
+            .any(|o| o.id != self.id && folder_name(&o.name).to_lowercase() == folder)
         {
-            return Err("같은 이름의 프로필이 있습니다".into());
+            return Err(format!(
+                "결과 폴더 이름(\"{}\")이 겹치는 프로필이 있습니다 — 이름을 바꾸세요",
+                folder_name(&self.name)
+            ));
         }
         Ok(())
     }
@@ -170,12 +173,16 @@ impl ProfileStore {
             let backup = self.sibling(".bak");
             match fs::copy(&self.path, &backup) {
                 Ok(_) => format!(
-                    "프로필 파일을 읽을 수 없어 {} 으로 백업했습니다: {e}",
+                    "프로필 파일({})을 읽을 수 없어 {} 으로 백업했습니다. \
+                     원본 파일을 옮기거나 지우면 빈 목록으로 새로 시작합니다: {e}",
+                    self.path.display(),
                     backup.display()
                 ),
-                Err(copy_err) => {
-                    format!("프로필 파일을 읽을 수 없고 백업도 실패했습니다: {e} / {copy_err}")
-                }
+                Err(copy_err) => format!(
+                    "프로필 파일({})을 읽을 수 없고 백업도 실패했습니다. \
+                     직접 복사해 둔 뒤 원본 파일을 옮기거나 지우면 새로 시작합니다: {e} / {copy_err}",
+                    self.path.display()
+                ),
             }
         })
     }
@@ -249,6 +256,18 @@ mod tests {
         let others = vec![mysql("1", "Prod")];
         assert!(mysql("2", "prod").validate(&others).is_err());
         assert!(mysql("1", "prod").validate(&others).is_ok());
+    }
+
+    #[test]
+    fn validate_rejects_names_mapping_to_same_folder() {
+        // 이름은 달라도 folder_name 이 같으면 결과 폴더가 겹쳐 덮어쓰므로 거절
+        let others = vec![mysql("1", "운영")];
+        assert!(mysql("2", "운영.").validate(&others).is_err());
+        let others = vec![mysql("1", "a/b")];
+        assert!(mysql("2", "A:B").validate(&others).is_err());
+        let others = vec![mysql("1", "con")];
+        assert!(mysql("2", "_con").validate(&others).is_err());
+        assert!(mysql("2", "운영-2").validate(&[mysql("1", "운영")]).is_ok());
     }
 
     #[test]
@@ -330,6 +349,9 @@ mod tests {
         let store = ProfileStore::new(path.clone());
         let err = store.load().unwrap_err();
         assert!(err.contains("profiles.json.bak"));
+        // 사용자가 스스로 빠져나올 수 있게 원본 경로와 복구 방법을 알려준다
+        assert!(err.contains(&path.display().to_string()));
+        assert!(err.contains("옮기거나 지우면"));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not json");
         let backup = dir.path().join("profiles.json.bak");
         assert_eq!(std::fs::read_to_string(backup).unwrap(), "{not json");
