@@ -26,7 +26,7 @@ const METADATA_CONCURRENCY: usize = 4;
 /// Table Definition Export - MySQL/PostgreSQL 테이블 정의서 내보내기 도구
 ///
 /// 모든 플래그는 선택사항입니다. 지정되지 않은 값은 실행 시 대화형으로 입력받습니다.
-/// 비밀번호는 보안상 항상 프롬프트로만 입력받으며 CLI 플래그로 받지 않습니다.
+/// 비밀번호는 보안상 CLI 플래그로 받지 않습니다. 프롬프트 또는 `TD_EXPORT_PASSWORD` 환경변수로 입력합니다.
 #[derive(Parser)]
 #[command(
     name = "td-export",

@@ -26,6 +26,23 @@ pub struct CliOverrides {
     pub skip_definer: bool,
 }
 
+/// 비밀번호를 프롬프트 없이 넘길 때 쓰는 환경변수 (GUI·자동화용)
+pub const PASSWORD_ENV: &str = "TD_EXPORT_PASSWORD";
+
+/// 환경변수 값을 비밀번호로 바꾼다. `None`이면 프롬프트로 묻는다는 뜻이고, 빈 문자열도 유효한 비밀번호다.
+fn password_from_env(value: Option<std::ffi::OsString>) -> Result<Option<Password>, AppError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let s = value.into_string().map_err(|_| AppError::InputRead {
+        source: io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{PASSWORD_ENV} 값이 UTF-8 이 아닙니다"),
+        ),
+    })?;
+    Ok(Some(Password::new(s)))
+}
+
 /// 프롬프트를 출력하고 stdin에서 한 줄을 읽어 반환합니다.
 /// 줄 끝의 개행 문자(\n, \r)는 제거됩니다.
 fn prompt_and_read(prompt: &str) -> Result<String, AppError> {
@@ -182,13 +199,18 @@ pub fn load_config(overrides: CliOverrides) -> Result<RunConfig, AppError> {
         }
     };
 
-    // 6. Password (에코 없이 읽기 - CLI 오버라이드 없음: 보안상 항상 프롬프트)
-    print!("Password : ");
-    io::stdout()
-        .flush()
-        .map_err(|e| AppError::InputRead { source: e })?;
-    let password_raw = rpassword::read_password().map_err(|e| AppError::InputRead { source: e })?;
-    let password = Password::new(password_raw);
+    // 6. Password — 플래그로는 받지 않는다(ps·셸 히스토리 노출). 환경변수가 없으면 에코 없이 프롬프트
+    let password = match password_from_env(std::env::var_os(PASSWORD_ENV))? {
+        Some(pw) => pw,
+        None => {
+            print!("Password : ");
+            io::stdout()
+                .flush()
+                .map_err(|e| AppError::InputRead { source: e })?;
+            let raw = rpassword::read_password().map_err(|e| AppError::InputRead { source: e })?;
+            Password::new(raw)
+        }
+    };
 
     // 7. Database (PostgreSQL 전용 필수 입력)
     let database = match db_type {
@@ -249,6 +271,34 @@ pub fn load_config(overrides: CliOverrides) -> Result<RunConfig, AppError> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn password_from_env_none_means_prompt() {
+        assert!(password_from_env(None).unwrap().is_none());
+    }
+
+    #[test]
+    fn password_from_env_keeps_value_verbatim() {
+        let pw = password_from_env(Some("p@ss w:rd/%".into()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(pw.expose(), "p@ss w:rd/%");
+    }
+
+    #[test]
+    fn password_from_env_empty_is_valid_password() {
+        let pw = password_from_env(Some("".into())).unwrap().unwrap();
+        assert_eq!(pw.expose(), "");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn password_from_env_non_utf8_is_error_without_leaking() {
+        use std::os::unix::ffi::OsStringExt;
+        let raw = std::ffi::OsString::from_vec(vec![0x66, 0xff]);
+        let err = password_from_env(Some(raw)).err().unwrap();
+        assert!(err.to_string().contains("TD_EXPORT_PASSWORD"));
+    }
 
     #[test]
     fn parse_port_empty_returns_default_3306() {
