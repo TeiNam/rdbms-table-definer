@@ -3922,7 +3922,7 @@ dependencies = [
 
 [[package]]
 name = "td-export-desktop"
-version = "0.1.52"
+version = "0.1.54"
 dependencies = [
  "keyring",
  "serde",
