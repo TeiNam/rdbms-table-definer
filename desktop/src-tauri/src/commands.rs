@@ -53,7 +53,8 @@ pub fn save_profile(
         }
     } else {
         profile
-    };
+    }
+    .tidy();
     profile.validate(&profiles)?;
 
     // 새 프로필은 항상 키체인 항목을 만든다 (빈 비밀번호 DB 도 실행할 수 있게)

@@ -55,6 +55,18 @@ impl SslMode {
     }
 }
 
+/// 운영 환경 — 목록 그룹과 실행 순서(prd → stg → dev → 미지정)에 쓴다
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Environment {
+    Prd,
+    Stg,
+    Dev,
+}
+
+/// 태그 하나의 최대 길이(문자 수)
+pub const MAX_TAG_LEN: usize = 32;
+
 /// 저장된 DB 접속 정보 하나
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -73,6 +85,12 @@ pub struct Profile {
     pub ssl_mode: Option<SslMode>,
     pub ssl_ca: Option<PathBuf>,
     pub skip_definer: bool,
+    /// 1차 버전 파일에는 없으므로 기본값(None = 미지정)
+    #[serde(default)]
+    pub environment: Option<Environment>,
+    /// 자유 분류 태그 (1차 버전 파일에는 없음)
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 fn is_blank(s: &str) -> bool {
@@ -80,6 +98,19 @@ fn is_blank(s: &str) -> bool {
 }
 
 impl Profile {
+    /// 저장 전 정리 — 태그 trim, 빈 값 제거, 대소문자 무시 중복 제거(처음 것 유지)
+    pub fn tidy(self) -> Profile {
+        let mut seen = std::collections::HashSet::new();
+        let tags = self
+            .tags
+            .iter()
+            .map(|t| t.trim())
+            .filter(|t| !t.is_empty() && seen.insert(t.to_lowercase()))
+            .map(String::from)
+            .collect();
+        Profile { tags, ..self }
+    }
+
     /// 저장 전 검증. `others` 는 저장소의 전체 목록 (자기 자신 포함 가능).
     pub fn validate(&self, others: &[Profile]) -> Result<(), String> {
         if is_blank(&self.name) {
@@ -96,6 +127,9 @@ impl Profile {
         }
         if self.db_type == DbKind::Postgres && self.database.as_deref().is_none_or(is_blank) {
             return Err("PostgreSQL 은 Database 를 입력해야 합니다".into());
+        }
+        if self.tags.iter().any(|t| t.chars().count() > MAX_TAG_LEN) {
+            return Err(format!("태그는 {MAX_TAG_LEN}자 이하여야 합니다"));
         }
         if self.ssl_ca.is_some()
             && !matches!(self.ssl_mode, Some(SslMode::VerifyCa | SslMode::VerifyFull))
@@ -223,7 +257,60 @@ mod tests {
             ssl_mode: None,
             ssl_ca: None,
             skip_definer: false,
+            environment: None,
+            tags: Vec::new(),
         }
+    }
+
+    #[test]
+    fn loads_profile_without_environment_and_tags() {
+        // 1차 버전이 저장한 형식 — 두 키가 없다
+        let json = r#"{"id":"1","name":"a","dbType":"mysql","endpoint":"h","port":null,
+            "user":"u","database":null,"targetDb":"","exceptTables":"","sslMode":null,
+            "sslCa":null,"skipDefiner":false}"#;
+        let p: Profile = serde_json::from_str(json).unwrap();
+        assert_eq!(p.environment, None);
+        assert!(p.tags.is_empty());
+    }
+
+    #[test]
+    fn environment_serializes_lowercase() {
+        let p = Profile {
+            environment: Some(Environment::Prd),
+            ..mysql("1", "a")
+        };
+        assert!(
+            serde_json::to_string(&p)
+                .unwrap()
+                .contains(r#""environment":"prd""#)
+        );
+    }
+
+    #[test]
+    fn tidy_tags_trims_dedupes_and_drops_empty() {
+        let tags = [" shop ", "", "Shop", "정산", "  "]
+            .map(String::from)
+            .to_vec();
+        let p = Profile {
+            tags,
+            ..mysql("1", "a")
+        }
+        .tidy();
+        assert_eq!(p.tags, ["shop", "정산"]);
+    }
+
+    #[test]
+    fn validate_rejects_long_tag() {
+        let p = Profile {
+            tags: vec!["가".repeat(MAX_TAG_LEN + 1)],
+            ..mysql("1", "a")
+        };
+        assert!(p.validate(&[]).unwrap_err().contains("태그"));
+        let p = Profile {
+            tags: vec!["가".repeat(MAX_TAG_LEN)],
+            ..mysql("1", "a")
+        };
+        assert!(p.validate(&[]).is_ok());
     }
 
     #[test]

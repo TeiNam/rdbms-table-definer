@@ -95,6 +95,8 @@ mod tests {
             ssl_mode: None,
             ssl_ca: None,
             skip_definer: false,
+            environment: None,
+            tags: Vec::new(),
         }
     }
 
