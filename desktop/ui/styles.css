@@ -145,6 +145,20 @@ h2 { font: 600 15px/1.3 var(--font-mono); }
 .row { display: flex; gap: var(--space-2); align-items: center; }
 .row > input { flex: 1; min-width: 0; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.grid-3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: var(--space-3); }
+.ssh-fields {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.ssh-fields legend { padding: 0 var(--space-1); font: 600 13px/1 var(--font-mono); color: var(--color-foreground); }
+.port-input { width: 110px; flex: none !important; }
+.badge.ssh { min-width: 0; margin-right: var(--space-2); background: var(--color-secondary); color: var(--color-foreground); font-size: 11px; }
 
 /* ───── 폼 요소 ───── */
 .field { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -410,7 +424,7 @@ td.col-tags .chips { flex-wrap: nowrap; overflow: hidden; }
 .log-line.done-fail { color: var(--color-destructive); font-weight: 600; }
 
 @media (max-width: 959px) {
-  .grid-2 { grid-template-columns: 1fr; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

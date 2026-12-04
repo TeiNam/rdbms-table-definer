@@ -42,6 +42,14 @@ function setCheckbox(box, ids) {
   box.indeterminate = count > 0 && count < ids.length;
 }
 
+function endpointCell(p) {
+  if (!p.ssh) return el("td", { class: "col-endpoint mono", title: p.endpoint, text: p.endpoint });
+  return el("td", { class: "col-endpoint mono", title: `${p.endpoint} via ${p.ssh.host}` }, [
+    el("span", { class: "badge ssh", text: "SSH" }),
+    p.endpoint,
+  ]);
+}
+
 function profileRow(p, { showEnv, onEdit }) {
   const { selectedIds, running } = getState();
   const check = el("input", { type: "checkbox", "aria-label": `${p.name} 실행 대상으로 선택`, "data-focus-key": `row:${p.id}` });
@@ -67,7 +75,7 @@ function profileRow(p, { showEnv, onEdit }) {
     el("td", { class: "col-check" }, [check]),
     nameCell,
     el("td", { class: "col-kind", text: KIND_LABEL[p.dbType] }),
-    el("td", { class: "col-endpoint mono", title: p.endpoint, text: p.endpoint }),
+    endpointCell(p),
     el("td", { class: "col-port mono", text: String(p.port ?? DEFAULT_PORT[p.dbType]) }),
     el("td", { class: "col-tags" }, [tags]),
     el("td", { class: "col-edit" }, [edit]),

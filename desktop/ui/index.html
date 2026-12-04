@@ -204,6 +204,7 @@
               <option value="verify-ca">verify-ca</option>
               <option value="verify-full">verify-full</option>
             </select>
+            <p class="help" id="f-sslmode-note" hidden></p>
           </div>
           <div class="field">
             <label for="f-sslca">CA 파일</label>
@@ -214,6 +215,64 @@
             <p class="help" id="f-sslca-help">verify-ca / verify-full 일 때만</p>
           </div>
         </div>
+
+        <div class="field">
+          <label class="check"><input type="checkbox" id="f-ssh-enabled" aria-controls="ssh-fields" />SSH 터널 사용 (bastion 경유)</label>
+        </div>
+        <fieldset class="ssh-fields" id="ssh-fields" hidden>
+          <legend>SSH 터널</legend>
+          <p class="help">터널을 쓰면 위의 Endpoint·Port는 bastion에서 보이는 DB 주소입니다.</p>
+          <div class="grid-3">
+            <div class="field">
+              <label for="f-ssh-host">SSH 호스트</label>
+              <input id="f-ssh-host" class="mono" placeholder="bastion.example.com 또는 ~/.ssh/config 별칭" aria-describedby="f-ssh-host-error" autocomplete="off" spellcheck="false" />
+              <p class="error" id="f-ssh-host-error"></p>
+            </div>
+            <div class="field">
+              <label for="f-ssh-port">SSH 포트</label>
+              <input id="f-ssh-port" class="mono" inputmode="numeric" placeholder="22" aria-describedby="f-ssh-port-error" />
+              <p class="error" id="f-ssh-port-error"></p>
+            </div>
+            <div class="field">
+              <label for="f-ssh-user">SSH 사용자</label>
+              <input id="f-ssh-user" class="mono" placeholder="비우면 ssh 기본값" aria-describedby="f-ssh-user-error" autocomplete="off" spellcheck="false" />
+              <p class="error" id="f-ssh-user-error"></p>
+            </div>
+          </div>
+          <div class="field">
+            <span class="label" id="ssh-auth-label">인증</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="ssh-auth-label">
+              <label><input type="radio" name="sshAuth" value="agent" checked /><span>ssh-agent·config</span></label>
+              <label><input type="radio" name="sshAuth" value="keyFile" /><span>키 파일</span></label>
+              <label><input type="radio" name="sshAuth" value="password" /><span>비밀번호</span></label>
+            </div>
+          </div>
+          <div class="field" id="ssh-key-field" hidden>
+            <label for="f-ssh-key">키 파일</label>
+            <div class="row">
+              <input id="f-ssh-key" class="mono" readonly aria-describedby="f-ssh-key-error" />
+              <button type="button" class="btn" id="btn-ssh-key">선택</button>
+            </div>
+            <p class="error" id="f-ssh-key-error"></p>
+          </div>
+          <div class="field" id="ssh-secret-field" hidden>
+            <label for="f-ssh-secret" id="f-ssh-secret-label">SSH 비밀번호</label>
+            <input id="f-ssh-secret" type="password" autocomplete="new-password" aria-describedby="f-ssh-secret-help" />
+            <p class="help" id="f-ssh-secret-help">키체인에 저장됩니다.</p>
+          </div>
+          <div class="field">
+            <span class="label" id="ssh-port-label">로컬 포트</span>
+            <div class="row">
+              <div class="segmented" role="radiogroup" aria-labelledby="ssh-port-label">
+                <label><input type="radio" name="sshLocalPort" value="auto" checked /><span>자동 할당</span></label>
+                <label><input type="radio" name="sshLocalPort" value="fixed" /><span>고정</span></label>
+              </div>
+              <input id="f-ssh-local-port" class="mono port-input" inputmode="numeric" placeholder="15432" aria-label="고정 로컬 포트" aria-describedby="f-ssh-local-port-error" disabled />
+            </div>
+            <p class="help">자동이면 실행할 때마다 비어 있는 포트를 골라 세션끼리 겹치지 않습니다.</p>
+            <p class="error" id="f-ssh-local-port-error"></p>
+          </div>
+        </fieldset>
 
         <div class="field">
           <label for="f-tag-input">태그</label>

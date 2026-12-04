@@ -7,6 +7,9 @@ const dialog = tauri.dialog;
 
 const MAX_TAG_LEN = 32; // Rust profile::MAX_TAG_LEN 과 같다
 const VERIFY_MODES = new Set(["verify-ca", "verify-full"]);
+// Rust profile::SSH_VERIFY_FULL_MSG 와 같은 문구
+const SSH_VERIFY_FULL_MSG = "SSH 터널에서는 호스트 이름 검증(verify-full)을 쓸 수 없습니다. verify-ca를 쓰세요.";
+const SECRET_LABEL = { keyFile: "키 암호 (있으면)", password: "SSH 비밀번호" };
 const TAB_COPY = {
   mysql: { target: "대상 DB", targetHelp: "쉼표 구분, 비우면 시스템 DB 제외 전체" },
   postgres: { target: "대상 스키마", targetHelp: "쉼표 구분, 비우면 시스템 스키마 제외 전체" },
@@ -73,6 +76,42 @@ function renderEditor() {
       : "키체인에 저장됩니다.";
   renderTabs();
   renderTags();
+  syncSshFields();
+}
+
+// ───────────── SSH 터널 ─────────────
+
+const sshOn = () => $("f-ssh-enabled").checked;
+const sshAuth = () => form.querySelector('input[name="sshAuth"]:checked').value;
+const sshFixedPort = () => form.querySelector('input[name="sshLocalPort"]:checked').value === "fixed";
+
+function syncSshFields() {
+  const on = sshOn();
+  const auth = sshAuth();
+  $("ssh-fields").hidden = !on;
+  $("ssh-key-field").hidden = auth !== "keyFile";
+  $("ssh-secret-field").hidden = auth === "agent";
+  $("f-ssh-secret-label").textContent = SECRET_LABEL[auth] ?? "";
+  $("f-ssh-secret-help").textContent = ed.editingId
+    ? "비워 두면 저장된 값을 유지합니다. 키체인에 저장됩니다."
+    : "키체인에 저장됩니다.";
+  $("f-ssh-local-port").disabled = !sshFixedPort();
+  // 터널은 127.0.0.1 로 접속하므로 인증서 호스트 이름 검증(verify-full)은 항상 실패한다
+  const fullOption = $("f-sslmode").querySelector('option[value="verify-full"]');
+  fullOption.disabled = on;
+  const note = $("f-sslmode-note");
+  if (on && $("f-sslmode").value === "verify-full") {
+    $("f-sslmode").value = "verify-ca";
+    note.textContent = SSH_VERIFY_FULL_MSG;
+    syncSslFields();
+  }
+  note.hidden = !on || !note.textContent;
+  if (!on) note.textContent = "";
+}
+
+async function chooseKeyFile() {
+  const file = await dialog.open({ multiple: false });
+  if (typeof file === "string") $("f-ssh-key").value = file;
 }
 
 // ───────────── 검증 ─────────────
@@ -88,7 +127,25 @@ const RULES = {
   },
   "f-database": (v) =>
     ed.dbTab !== "postgres" || v.trim() ? "" : "PostgreSQL 은 Database 를 입력해야 합니다",
+  "f-ssh-host": (v) => {
+    if (!sshOn()) return "";
+    if (!v.trim()) return "SSH 호스트를 입력하세요";
+    return v.trim().startsWith("-") ? "SSH 호스트는 '-' 로 시작할 수 없습니다" : "";
+  },
+  "f-ssh-port": (v) => (sshOn() ? portError(v, "SSH 포트") : ""),
+  "f-ssh-user": (v) => (sshOn() && v.trim().startsWith("-") ? "SSH 사용자는 '-' 로 시작할 수 없습니다" : ""),
+  "f-ssh-key": (v) => (sshOn() && sshAuth() === "keyFile" && !v ? "SSH 키 파일을 선택하세요" : ""),
+  "f-ssh-local-port": (v) => {
+    if (!sshOn() || !sshFixedPort()) return "";
+    return v.trim() ? portError(v, "로컬 포트") : "고정 로컬 포트를 입력하세요";
+  },
 };
+
+function portError(v, label) {
+  if (!v.trim()) return "";
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? "" : `${label}는 1~65535 사이의 숫자여야 합니다`;
+}
 
 function validateField(id) {
   const input = $(id);
@@ -189,11 +246,32 @@ function readForm() {
     sslCa: f.sslCa.value || null,
     skipDefiner: !isPg && f.skipDefiner.checked, // MySQL 전용
     tags: ed.tags,
+    ssh: sshOn() ? readSsh() : null,
+  };
+}
+
+function readSsh() {
+  const port = $("f-ssh-port").value.trim();
+  const local = $("f-ssh-local-port").value.trim();
+  const auth = sshAuth();
+  return {
+    host: $("f-ssh-host").value.trim(),
+    port: port ? Number(port) : null,
+    user: $("f-ssh-user").value.trim() || null,
+    auth,
+    keyFile: auth === "keyFile" ? $("f-ssh-key").value || null : null,
+    localPort: sshFixedPort() && local ? Number(local) : null,
   };
 }
 
 function snapshot() {
-  return JSON.stringify({ form: readForm(), pw: form.elements.password.value, clear: ed.clearPassword, pending: $("f-tag-input").value });
+  return JSON.stringify({
+    form: readForm(),
+    pw: form.elements.password.value,
+    sshPw: $("f-ssh-secret").value,
+    clear: ed.clearPassword,
+    pending: $("f-tag-input").value,
+  });
 }
 
 function syncSslFields() {
@@ -202,9 +280,22 @@ function syncSslFields() {
   if (!verify) $("f-sslca").value = "";
 }
 
+function fillSsh(t) {
+  $("f-ssh-enabled").checked = Boolean(t);
+  if (!t) return;
+  $("f-ssh-host").value = t.host;
+  $("f-ssh-port").value = t.port ?? "";
+  $("f-ssh-user").value = t.user ?? "";
+  form.querySelector(`input[name="sshAuth"][value="${t.auth}"]`).checked = true;
+  $("f-ssh-key").value = t.keyFile ?? "";
+  form.querySelector(`input[name="sshLocalPort"][value="${t.localPort ? "fixed" : "auto"}"]`).checked = true;
+  $("f-ssh-local-port").value = t.localPort ?? "";
+}
+
 function fillForm(p) {
   form.reset();
   $("f-tag-input").value = "";
+  $("f-sslmode-note").textContent = "";
   clearErrors();
   if (p) {
     const f = form.elements;
@@ -219,6 +310,7 @@ function fillForm(p) {
     f.sslMode.value = p.sslMode ?? "";
     f.sslCa.value = p.sslCa ?? "";
     f.skipDefiner.checked = p.skipDefiner;
+    fillSsh(p.ssh);
   }
   syncSslFields();
 }
@@ -245,6 +337,7 @@ async function requestClose() {
     if (!ok) return;
   }
   form.elements.password.value = "";
+  $("f-ssh-secret").value = "";
   box.close();
 }
 
@@ -264,8 +357,11 @@ async function save(event) {
       ? { kind: "set", value: f.password.value }
       : { kind: "keep" };
   try {
-    await invoke("save_profile", { profile: readForm(), password, sshPassword: { kind: "keep" } });
+    const sshSecret = $("f-ssh-secret").value;
+    const sshPassword = sshSecret ? { kind: "set", value: sshSecret } : { kind: "keep" };
+    await invoke("save_profile", { profile: readForm(), password, sshPassword });
     f.password.value = ""; // 비밀번호는 화면에 남기지 않는다
+    $("f-ssh-secret").value = "";
     box.close();
     onChanged(await invoke("list_profiles"));
   } catch (err) {
@@ -333,6 +429,11 @@ export function initEditor(changed) {
   });
   $("btn-sslca").addEventListener("click", chooseCaFile);
   $("f-sslmode").addEventListener("change", syncSslFields);
+  $("f-ssh-enabled").addEventListener("change", syncSshFields);
+  for (const r of form.querySelectorAll('input[name="sshAuth"], input[name="sshLocalPort"]')) {
+    r.addEventListener("change", syncSshFields);
+  }
+  $("btn-ssh-key").addEventListener("click", chooseKeyFile);
   $("f-tag-input").addEventListener("keydown", onTagKey);
   for (const tab of box.querySelectorAll('[role="tab"]')) {
     tab.addEventListener("click", () => selectDbTab(tab.dataset.db));
