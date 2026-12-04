@@ -13,10 +13,6 @@ on:
       - "LICENSE"
       - ".gitignore"
 
-env:
-  # Node.js 20 deprecation 경고 해소: actions/checkout@v4 등이 Node.js 24로 실행되도록 강제
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-
 jobs:
   # 체크 잡: 포맷, 린트, 테스트, 커버리지를 MSRV(1.100)와 stable 매트릭스에서 수행
   # MSRV 1.100: 최신 stable 기준 (sqlx 0.9 최소 요구는 1.94)
@@ -29,7 +25,7 @@ jobs:
         rust: ["1.100", "stable"]
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Rust toolchain (${{ matrix.rust }})
         uses: dtolnay/rust-toolchain@master
@@ -66,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

@@ -17,9 +17,6 @@ on:
       - ".gitignore"
       - "desktop/**"
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-
 permissions:
   contents: write
 
@@ -34,7 +31,7 @@ jobs:
       new_tag: ${{ steps.bump.outputs.new_tag }}
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -122,7 +119,7 @@ jobs:
             kind: zip
     steps:
       - name: Checkout tagged source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # bump 잡이 생성한 태그 커밋을 기준으로 빌드하여 Cargo.toml 새 버전을 반영
           ref: ${{ needs.bump.outputs.new_tag }}
@@ -150,7 +147,7 @@ jobs:
           Compress-Archive -Path "target/${{ matrix.target }}/release/td-export.exe" -DestinationPath "${{ matrix.archive }}"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.archive }}
           path: ${{ matrix.archive }}
@@ -163,13 +160,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.bump.outputs.new_tag }}
           name: ${{ needs.bump.outputs.new_tag }}
