@@ -56,6 +56,9 @@ pub fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, Str
     store(&app)?.save(&settings)?;
     if let Some(lang) = settings.language {
         set_lang(lang);
+        // 메뉴 문구도 새 언어로
+        let menu = crate::menu::build_menu(&app).map_err(|e| e.to_string())?;
+        app.set_menu(menu).map_err(|e| e.to_string())?;
     }
     Ok(settings)
 }
