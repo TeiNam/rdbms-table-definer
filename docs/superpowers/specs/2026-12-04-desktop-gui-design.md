@@ -400,3 +400,33 @@ bastion(점프 서버) 뒤에 있는 DB도 프로필로 저장해 두고 정의�
   - 자동 할당은 OS가 준 후보 중 이 검사를 통과하고, 다른 프로필의 고정 로컬 포트가 아닌 첫 포트를 쓴다. 후보는 최대 32개까지 본다.
   - 고정 포트도 같은 검사를 한다.
 - **포트 충돌 판별 (내 판단)**: ssh stderr에 `Address already in use` 또는 `cannot listen to port`가 있으면 포트 충돌로 보고 자동 포트를 다시 시도한다.
+
+---
+
+## 4차 변경 (2026-12-04, 사용자 요청): 메뉴·About·설정(언어·업데이트 확인)
+
+### 결정 사항 (사용자 답변·승인)
+- **메뉴**: 직접 구성한다.
+  - macOS 앱 메뉴: `Table Definer 정보 / 설정… ⌘, / 서비스 / 가리기 / 기타 가리기 / 모두 보기 / 종료`
+  - macOS `편집` 메뉴: 실행 취소·다시 실행·잘라내기·복사·붙여넣기·전체 선택. 입력칸 단축키용이다.
+  - macOS `윈도우` 메뉴: 최소화·확대
+  - Windows·Linux: `파일 > 설정… / 종료`, `도움말 > Table Definer 정보`
+  - 메뉴 문구는 선택한 언어를 따르고, 언어를 바꾸면 메뉴를 다시 만든다.
+- **About**: 앱 아이콘, 이름 `Table Definer`, 버전, 그 아래 저장소 주소 `https://github.com/TeiNam/table-define-exporter`, 저작권 `© 2026 teinam · MIT`를 보여준다.
+  - macOS는 표준 About 창의 credits에 저장소 주소를, copyright에 저작권을 넣는다. Linux는 website, Windows는 Tauri 기본 About 대화상자를 쓴다.
+- **버전**: 앱 버전을 CLI 버전과 같은 번호로 맞춘다. 지금은 0.1.52다.
+  - `tauri.conf.json`의 version을 지우고 `desktop/src-tauri/Cargo.toml` 버전을 따르게 한다.
+  - 릴리즈 CI의 bump 단계가 루트와 데스크톱의 Cargo.toml 버전을 함께 올린다.
+- **설정 창**: 메뉴의 "설정…" 또는 ⌘,로 여는 모달이다. 바깥 클릭으로 닫히지 않는다.
+  - **언어**: 한국어 / English. 처음 실행할 때는 OS 언어를 따른다(`navigator.language`가 `ko`로 시작하면 한국어, 아니면 English). 바꾸면 화면, 메뉴, 앱 오류 문구가 바로 바뀐다. CLI가 찍는 로그 줄은 번역하지 않는다.
+  - **업데이트 확인**: 현재 버전을 표시하고, `[업데이트 확인]` 버튼과 `☑ 시작할 때 자동 확인`(기본 켜짐)을 둔다.
+    - GitHub의 최신 릴리즈(`/repos/TeiNam/table-define-exporter/releases/latest`)의 `tag_name`과 앱 버전을 semver로 비교한다.
+    - 새 버전이 있으면 "새 버전 vX 가 있습니다"와 `[다운로드 페이지 열기]`를 보여준다. 누르면 릴리즈 `html_url`을 기본 브라우저로 연다.
+    - 자동 확인이 켜져 있으면 시작할 때 한 번 확인하고, 새 버전이 있을 때만 상단 헤더에 "새 버전 vX" 링크를 띄운다. 오류가 나도 조용히 무시한다.
+  - **저장**: 앱 설정 폴더의 `settings.json`에 `{ language, checkUpdatesOnStartup }`를 원자적으로 저장한다(profiles.json과 같은 방식).
+- **네트워크·보안**
+  - 바깥으로 나가는 요청은 GitHub API 하나다.
+  - User-Agent는 일반 이름 `table-definer`이고 개인 정보는 보내지 않는다.
+  - 요청은 Rust 쪽에서 한다. CSP는 바꾸지 않는다.
+  - 브라우저로 여는 주소는 Rust 커맨드에서 `https://github.com/TeiNam/table-define-exporter/`로 시작하는지 확인한 뒤에만 연다. 프런트엔드에 opener 권한은 주지 않는다.
+- **알려진 제약**: 지금 릴리즈에는 CLI 압축 파일만 올라간다. 데스크톱 설치 파일을 올리는 CI는 이번 범위가 아니다.
