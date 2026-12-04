@@ -402,6 +402,7 @@ export function openEditor(id) {
   fillForm(p);
   setEd({ editingId: p?.id ?? null, dbTab: p?.dbType ?? "mysql", tags: p?.tags ?? [], clearPassword: false });
   setEd({ snapshot: snapshot() });
+  resetTest();
   box.showModal();
   $("f-name").focus();
 }
@@ -431,15 +432,8 @@ async function save(event) {
     return;
   }
   const f = form.elements;
-  const password = ed.clearPassword
-    ? { kind: "set", value: "" }
-    : f.password.value
-      ? { kind: "set", value: f.password.value }
-      : { kind: "keep" };
+  const { password, sshPassword } = secretPayloads();
   try {
-    // 저장된 접속을 쓰면 비밀값은 접속 쪽에 있다 — 프로필 자신의 SSH 비밀값은 정리된다(Rust 규칙)
-    const sshSecret = sshManual() ? $("f-ssh-secret").value : "";
-    const sshPassword = sshSecret ? { kind: "set", value: sshSecret } : { kind: "keep" };
     await invoke("save_profile", { profile: readForm(), password, sshPassword });
     f.password.value = ""; // 비밀번호는 화면에 남기지 않는다
     $("f-ssh-secret").value = "";
@@ -447,6 +441,62 @@ async function save(event) {
     onChanged(await invoke("list_profiles"));
   } catch (err) {
     showErrorSummary([{ message: String(err) }]);
+  }
+}
+
+/** 저장·테스트에 함께 쓰는 비밀값 — 칸이 비어 있으면 Keep(저장된 값 사용), "비밀번호 비우기"면 빈 값 */
+function secretPayloads() {
+  const pw = form.elements.password.value;
+  const password = ed.clearPassword ? { kind: "set", value: "" } : pw ? { kind: "set", value: pw } : { kind: "keep" };
+  // 저장된 접속을 쓰면 비밀값은 접속 쪽에 있다 — 프로필 자신의 SSH 비밀값은 정리된다(Rust 규칙)
+  const sshSecret = sshManual() ? $("f-ssh-secret").value : "";
+  const sshPassword = sshSecret ? { kind: "set", value: sshSecret } : { kind: "keep" };
+  return { password, sshPassword };
+}
+
+// ───────────── 접속 테스트 ─────────────
+
+let testSeq = 0; // 팝업을 닫거나 다시 열면 늘려서 늦게 온 결과를 버린다
+
+function showTest(state, text) {
+  const el = $("test-result");
+  el.hidden = !state;
+  el.dataset.state = state ?? "";
+  el.textContent = text ?? "";
+}
+
+function resetTest() {
+  testSeq += 1;
+  showTest(null);
+  $("btn-test-conn").disabled = false;
+  $("btn-test-conn").textContent = t("editor.test");
+}
+
+async function testConnection() {
+  const errors = Object.keys(RULES).map(validateField).filter(Boolean);
+  if (errors.length > 0) {
+    showErrorSummary(errors);
+    return;
+  }
+  showErrorSummary([]);
+  const seq = ++testSeq;
+  const btn = $("btn-test-conn");
+  btn.disabled = true;
+  btn.textContent = t("editor.testing");
+  showTest("running", t("editor.testing"));
+  const { password, sshPassword } = secretPayloads();
+  try {
+    const r = await invoke("test_connection", { profile: readForm(), password, sshPassword });
+    if (seq !== testSeq || !box.open) return;
+    showTest("ok", r.schemas == null ? t("editor.testOkUnknown") : t("editor.testOk", { n: r.schemas }));
+  } catch (err) {
+    if (seq !== testSeq || !box.open) return;
+    showTest("fail", String(err));
+  } finally {
+    if (seq === testSeq) {
+      btn.disabled = false;
+      btn.textContent = t("editor.test");
+    }
   }
 }
 
@@ -500,6 +550,8 @@ export function initEditor(changed, connectionsChanged) {
   onConnectionsChanged = connectionsChanged;
   for (const r of form.querySelectorAll('input[name="sshMode"]')) r.addEventListener("change", syncSshFields);
   $("btn-ssh-saveas").addEventListener("click", saveAsConnection);
+  $("btn-test-conn").addEventListener("click", testConnection);
+  box.addEventListener("close", resetTest);
   $("btn-ssh-saveas-ok").addEventListener("click", saveAsConnection);
   // 이름 칸의 Enter 가 프로필 폼 전체를 제출하지 않게 — 접속 저장으로 처리한다
   $("f-ssh-saveas-name").addEventListener("keydown", (e) => {

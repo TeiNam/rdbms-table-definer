@@ -306,8 +306,10 @@
         <label class="check" data-db="mysql"><input type="checkbox" id="f-skipdefiner" name="skipDefiner" /><span data-i18n="editor.skipDefiner">skip-definer (SQL 출력에서 DEFINER 절 제거)</span></label>
       </form>
 
+      <p class="test-result" id="test-result" role="status" aria-live="polite" hidden></p>
       <footer class="dialog-foot">
         <div class="row">
+          <button type="button" class="btn" id="btn-test-conn" data-i18n="editor.test">접속 테스트</button>
           <button type="button" class="btn btn-danger" id="btn-delete" hidden>
             <svg class="icon" aria-hidden="true"><use href="#i-trash" /></svg><span data-i18n="editor.delete">삭제</span>
           </button>

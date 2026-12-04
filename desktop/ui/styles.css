@@ -411,6 +411,12 @@ td.col-tags .chips { flex-wrap: nowrap; overflow: hidden; }
 .ssh-manual { display: flex; flex-direction: column; gap: var(--space-3); }
 .saveas-row input { max-width: 260px; }
 
+/* 접속 테스트 결과 (편집 팝업 하단) */
+.test-result { margin: 0; padding: var(--space-2) var(--space-5); font-size: 14px; border-top: 1px solid var(--color-border); word-break: break-word; }
+.test-result[data-state="running"] { color: var(--color-muted-foreground); }
+.test-result[data-state="ok"] { color: var(--color-accent); font-weight: 600; }
+.test-result[data-state="fail"] { color: var(--color-destructive); }
+
 /* 설정 팝업 */
 .settings-dialog { width: min(520px, 92vw); }
 #settings-version { margin: 0; font-size: 14px; color: var(--color-muted-foreground); }
