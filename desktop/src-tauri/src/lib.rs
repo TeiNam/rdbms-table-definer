@@ -2,6 +2,7 @@
 
 mod args;
 mod commands;
+mod conn_test;
 mod i18n;
 mod json_store;
 mod menu;
@@ -42,6 +43,7 @@ pub fn run() {
             commands::save_profile,
             commands::delete_profile,
             runner::run_batch,
+            conn_test::test_connection,
             settings::get_settings,
             settings::save_settings,
             ssh_conn::list_ssh_connections,
