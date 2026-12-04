@@ -82,10 +82,11 @@ cargo build --release
 | `--ssl-ca` | — | 서버 인증서를 검증할 CA 인증서(PEM) — `verify-ca`/`verify-full`과 함께 사용 |
 | `--strict` | — | 경고(건너뛴 객체·조회 실패)가 하나라도 있으면 출력은 그대로 두고 종료 코드 1로 끝냄 (자동화용) |
 | `--skip-definer` | — | SQL 출력에서 MySQL 뷰·루틴의 `DEFINER=` 절을 뺌 — 다른 계정으로 실행할 때 (실행한 계정이 정의자가 됨) |
+| `--output-dir` | 현재 디렉터리 | 출력 파일을 쓸 디렉터리 (이미 있는 디렉터리여야 함) |
 | `--help` | — | 도움말 |
 | `--version` | — | 버전 정보 |
 
-> 모든 플래그는 선택사항입니다. 지정하지 않은 항목은 실행 시 대화형 프롬프트로 입력받습니다. 비밀번호는 보안상 CLI 플래그로 받지 않고 항상 프롬프트로만 입력받습니다.
+> 모든 플래그는 선택사항입니다. 지정하지 않은 항목은 실행 시 대화형 프롬프트로 입력받습니다. 비밀번호는 `ps`·셸 히스토리에 남지 않도록 CLI 플래그로 받지 않으며, 프롬프트 또는 `TD_EXPORT_PASSWORD` 환경변수로 입력받습니다 (환경변수가 있으면 프롬프트를 건너뜀, 빈 값도 그대로 사용).
 
 ### 실행 예시
 
@@ -105,6 +106,9 @@ cargo build --release
 # 서버 인증서 검증 (예: RDS CA 번들)
 ./td-export --endpoint mydb.xxxx.rds.amazonaws.com --ssl-mode verify-full --ssl-ca global-bundle.pem
 
+# 비밀번호를 환경변수로 넘기고 결과를 다른 폴더에 저장 (자동화용)
+TD_EXPORT_PASSWORD="$DB_PASSWORD" ./td-export --endpoint db.example.com --user admin --output-dir ./out
+
 # 상세 로그 활성화
 RUST_LOG=debug ./td-export
 ```
@@ -116,7 +120,7 @@ RUST_LOG=debug ./td-export
 3. **Endpoint**: DB 서버 호스트명 또는 IP (필수)
 4. **Port**: 포트 번호 (엔터 시 기본값 사용)
 5. **User**: DB 사용자명 (필수)
-6. **Password**: 비밀번호 (에코 없이 입력)
+6. **Password**: 비밀번호 (에코 없이 입력, `TD_EXPORT_PASSWORD`가 있으면 생략)
 7. **Database**: PostgreSQL 데이터베이스 이름 (PostgreSQL 전용)
 8. **DB**: 대상 스키마 목록 (쉼표 구분, 엔터 시 전체)
 9. **Exception Tables**: 제외할 테이블 패턴 (쉼표 구분, 와일드카드 `%`)

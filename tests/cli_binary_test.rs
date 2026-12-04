@@ -72,3 +72,18 @@ fn env_password_skips_prompt_and_empty_lists_default() {
     assert!(!out.contains("Password :"), "출력: {out}");
     assert!(!out.contains("secret-xyz"), "비밀번호 노출: {out}");
 }
+
+#[test]
+fn missing_output_dir_fails_fast() {
+    let tmp = tempfile::tempdir().unwrap();
+    let missing = tmp.path().join("nope");
+    let missing = missing.to_str().unwrap();
+    let args: Vec<&str> = ["--output-dir", missing]
+        .into_iter()
+        .chain(CLOSED_PORT_ARGS)
+        .collect();
+    let (code, out) = run_cli(&args, &[("TD_EXPORT_PASSWORD", "x")]);
+    assert_eq!(code, Some(1), "출력: {out}");
+    assert!(out.contains("출력 디렉터리가 없거나"), "출력: {out}");
+    assert!(!out.contains("DB 연결 실패"), "출력: {out}");
+}

@@ -77,6 +77,10 @@ struct Cli {
     #[arg(long = "ssl-ca", value_name = "FILE")]
     ssl_ca: Option<std::path::PathBuf>,
 
+    /// 출력 파일을 쓸 디렉터리 (미지정 시 현재 디렉터리). 이미 있는 디렉터리여야 한다
+    #[arg(long = "output-dir", value_name = "DIR")]
+    output_dir: Option<std::path::PathBuf>,
+
     /// 경고(건너뛴 객체·조회 실패)가 하나라도 있으면 출력 파일은 그대로 두고 실패(종료 코드 1)로
     /// 끝낸다 — 불완전한 출력을 성공으로 넘기면 안 되는 자동화용
     #[arg(long)]
@@ -94,6 +98,14 @@ impl Cli {
     /// `output`과 `db_type`은 `clap::ValueEnum`을 통해 이미 타입 수준에서
     /// 검증되었으므로 추가 파싱이 필요 없다.
     fn into_overrides(self) -> Result<CliOverrides> {
+        // --output-dir 로 작업 디렉터리를 바꾸기 전에, 상대 경로 CA 파일을 원래 위치 기준으로 고정한다
+        let ssl_ca = self
+            .ssl_ca
+            .map(|p| {
+                std::path::absolute(&p)
+                    .with_context(|| format!("--ssl-ca 경로 해석 실패: {}", p.display()))
+            })
+            .transpose()?;
         Ok(CliOverrides {
             output_format: self.output,
             db_type: self.db_type,
@@ -103,7 +115,7 @@ impl Cli {
             database: self.database,
             target_db: self.target_db,
             except_tables: self.except_tables,
-            tls: TlsOptions::new(self.ssl_mode, self.ssl_ca)?,
+            tls: TlsOptions::new(self.ssl_mode, ssl_ca)?,
             skip_definer: self.skip_definer,
         })
     }
@@ -207,7 +219,13 @@ pub async fn run() -> Result<()> {
 
     // CLI 오버라이드 변환 (clap ValueEnum이 입력값을 이미 검증)
     let strict = cli.strict;
+    let output_dir = cli.output_dir.clone();
     let overrides = cli.into_overrides()?;
+
+    // 비밀번호 등을 묻기 전에 출력 위치부터 검증해 바로 실패시킨다
+    if let Some(dir) = &output_dir {
+        apply_output_dir(dir)?;
+    }
 
     // 대화식 설정 수집 (CLI 오버라이드가 있는 필드는 프롬프트 생략)
     let config = config::load_config(overrides).context("설정 로드 실패")?;
@@ -306,6 +324,18 @@ pub async fn run() -> Result<()> {
     Ok(())
 }
 
+/// 작업 디렉터리를 출력 디렉터리로 바꾼다 — Exporter 가 상대 경로로 파일을 쓰므로 이것만으로 출력 위치가 바뀐다.
+fn apply_output_dir(dir: &std::path::Path) -> Result<()> {
+    if !dir.is_dir() {
+        anyhow::bail!(
+            "출력 디렉터리가 없거나 디렉터리가 아닙니다: {}",
+            dir.display()
+        );
+    }
+    std::env::set_current_dir(dir)
+        .with_context(|| format!("출력 디렉터리로 이동 실패: {}", dir.display()))
+}
+
 /// 바이트 수를 사람이 읽기 좋은 단위로 (B / KiB / MiB).
 fn fmt_bytes(bytes: usize) -> String {
     const KIB: f64 = 1024.0;
@@ -317,5 +347,26 @@ fn fmt_bytes(bytes: usize) -> String {
         format!("{:.1}KiB", b / KIB)
     } else {
         format!("{bytes}B")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssl_ca_relative_path_becomes_absolute() {
+        let cli =
+            Cli::try_parse_from(["td-export", "--ssl-mode", "verify-ca", "--ssl-ca", "ca.pem"])
+                .unwrap();
+        let ca = cli.into_overrides().unwrap().tls.ca.unwrap();
+        assert!(ca.is_absolute());
+        assert_eq!(ca, std::env::current_dir().unwrap().join("ca.pem"));
+    }
+
+    #[test]
+    fn output_dir_flag_parses() {
+        let cli = Cli::try_parse_from(["td-export", "--output-dir", "/tmp/x"]).unwrap();
+        assert_eq!(cli.output_dir, Some(std::path::PathBuf::from("/tmp/x")));
     }
 }
