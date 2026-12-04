@@ -83,19 +83,16 @@
         </header>
         <div class="error-summary" id="error-summary" role="alert" tabindex="-1" hidden></div>
 
-        <form id="profile-form" novalidate>
+        <div class="tabs" role="tablist" aria-label="DB 종류">
+          <button type="button" class="tab" role="tab" id="tab-mysql" data-db="mysql" aria-controls="profile-form" aria-selected="true">MySQL</button>
+          <button type="button" class="tab" role="tab" id="tab-postgres" data-db="postgres" aria-controls="profile-form" aria-selected="false" tabindex="-1">PostgreSQL</button>
+        </div>
+
+        <form id="profile-form" role="tabpanel" aria-labelledby="tab-mysql" novalidate>
           <div class="field">
             <label for="f-name">이름</label>
             <input id="f-name" name="name" required aria-describedby="f-name-error" autocomplete="off" />
             <p class="error" id="f-name-error"></p>
-          </div>
-
-          <div class="field">
-            <span class="label" id="dbtype-label">DB 종류</span>
-            <div class="radios" role="radiogroup" aria-labelledby="dbtype-label">
-              <label class="check"><input type="radio" name="dbType" value="mysql" checked />MySQL</label>
-              <label class="check"><input type="radio" name="dbType" value="postgres" />PostgreSQL</label>
-            </div>
           </div>
 
           <div class="grid-2">
@@ -125,7 +122,7 @@
             </div>
           </div>
 
-          <div class="field" id="database-field" hidden>
+          <div class="field" data-db="postgres">
             <label for="f-database">Database</label>
             <input id="f-database" name="database" class="mono" aria-describedby="f-database-error" autocomplete="off" spellcheck="false" />
             <p class="error" id="f-database-error"></p>
@@ -133,7 +130,7 @@
 
           <div class="grid-2">
             <div class="field">
-              <label for="f-target">대상 스키마</label>
+              <label for="f-target" id="f-target-label">대상 DB</label>
               <input id="f-target" name="targetDb" class="mono" aria-describedby="f-target-help" autocomplete="off" spellcheck="false" />
               <p class="help" id="f-target-help">쉼표 구분, 비우면 전체</p>
             </div>
@@ -166,7 +163,7 @@
             </div>
           </div>
 
-          <label class="check"><input type="checkbox" id="f-skipdefiner" name="skipDefiner" />skip-definer (SQL 출력에서 DEFINER 절 제거)</label>
+          <label class="check" data-db="mysql"><input type="checkbox" id="f-skipdefiner" name="skipDefiner" />skip-definer (SQL 출력에서 DEFINER 절 제거)</label>
 
           <div class="row actions editor-actions">
             <button type="button" class="btn" id="btn-clear-password" hidden>

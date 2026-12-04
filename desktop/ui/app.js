@@ -19,6 +19,7 @@ let state = Object.freeze({
   profiles: [],
   selectedIds: [],
   editingId: null, // null = 새 프로필
+  dbTab: "mysql", // 편집 폼의 DB 종류 탭
   clearPassword: false,
   outputDir: "",
   running: false,
@@ -114,6 +115,7 @@ function renderEditorChrome() {
 }
 
 function render() {
+  renderDbTab();
   renderList();
   renderRunControls();
   renderEditorChrome();
@@ -123,14 +125,51 @@ function render() {
 
 const form = $("profile-form");
 
+// DB 종류별로 다른 입력 — 라벨·도움말·placeholder
+const TAB_COPY = {
+  mysql: { target: "대상 DB", targetHelp: "쉼표 구분, 비우면 시스템 DB 제외 전체" },
+  postgres: { target: "대상 스키마", targetHelp: "쉼표 구분, 비우면 시스템 스키마 제외 전체" },
+};
+
 function dbType() {
-  return form.elements.dbType.value;
+  return state.dbTab;
 }
 
-function syncDbTypeFields() {
-  const pg = dbType() === "postgres";
-  $("database-field").hidden = !pg;
-  $("f-port").placeholder = DEFAULT_PORT[dbType()];
+function renderDbTab() {
+  const db = state.dbTab;
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    const selected = tab.dataset.db === db;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    if (selected) form.setAttribute("aria-labelledby", tab.id);
+  }
+  for (const el of form.querySelectorAll("[data-db]")) el.hidden = el.dataset.db !== db;
+  $("f-port").placeholder = DEFAULT_PORT[db];
+  $("f-target-label").textContent = TAB_COPY[db].target;
+  $("f-target-help").textContent = TAB_COPY[db].targetHelp;
+}
+
+function selectDbTab(db) {
+  // 숨겨지는 필드의 에러가 남지 않게
+  $("f-database-error").textContent = "";
+  $("f-database").removeAttribute("aria-invalid");
+  setState({ dbTab: db });
+}
+
+// 탭 키보드 조작 — 좌우 화살표·Home·End 로 이동하며 바로 선택
+function onTabKey(event) {
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const i = tabs.indexOf(event.currentTarget);
+  const next = {
+    ArrowRight: tabs[(i + 1) % tabs.length],
+    ArrowLeft: tabs[(i - 1 + tabs.length) % tabs.length],
+    Home: tabs[0],
+    End: tabs[tabs.length - 1],
+  }[event.key];
+  if (!next) return;
+  event.preventDefault();
+  selectDbTab(next.dataset.db);
+  next.focus();
 }
 
 function syncSslFields() {
@@ -144,7 +183,6 @@ function fillForm(p) {
   clearErrors();
   if (p) {
     form.elements.name.value = p.name;
-    form.elements.dbType.value = p.dbType;
     form.elements.endpoint.value = p.endpoint;
     form.elements.port.value = p.port ?? "";
     form.elements.user.value = p.user;
@@ -155,7 +193,7 @@ function fillForm(p) {
     form.elements.sslCa.value = p.sslCa ?? "";
     form.elements.skipDefiner.checked = p.skipDefiner;
   }
-  syncDbTypeFields();
+  setState({ dbTab: p?.dbType ?? "mysql" });
   syncSslFields();
 }
 
@@ -236,7 +274,7 @@ function readForm() {
     exceptTables: f.exceptTables.value.trim(),
     sslMode: f.sslMode.value || null,
     sslCa: f.sslCa.value || null,
-    skipDefiner: f.skipDefiner.checked,
+    skipDefiner: dbType() === "mysql" && f.skipDefiner.checked, // MySQL 전용
   };
 }
 
@@ -402,7 +440,10 @@ function bind() {
       if (input.dataset.dirty || input.getAttribute("aria-invalid") === "true") validateField(id);
     });
   }
-  for (const radio of form.elements.dbType) radio.addEventListener("change", syncDbTypeFields);
+  for (const tab of document.querySelectorAll('[role="tab"]')) {
+    tab.addEventListener("click", () => selectDbTab(tab.dataset.db));
+    tab.addEventListener("keydown", onTabKey);
+  }
   $("f-sslmode").addEventListener("change", syncSslFields);
   $("btn-sslca").addEventListener("click", chooseCaFile);
   $("btn-new").addEventListener("click", () => editProfile(null));
