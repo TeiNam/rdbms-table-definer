@@ -128,7 +128,10 @@ pub fn pick_free_port(reserved: &[u16]) -> std::io::Result<u16> {
     pick_port_from(candidates, reserved, |p| !port_available(p)).ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::AddrInUse,
-            "비어 있는 로컬 포트를 찾지 못했습니다",
+            crate::i18n::tr(
+                "비어 있는 로컬 포트를 찾지 못했습니다",
+                "No free local port was found",
+            ),
         )
     })
 }

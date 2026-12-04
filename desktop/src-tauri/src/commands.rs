@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 
+use crate::i18n::trf;
 use crate::profile::{Profile, ProfileStore, SshAuth, SshTunnel};
 use crate::secrets;
 
@@ -47,10 +48,12 @@ fn apply_secret_action(
 }
 
 pub fn store(app: &AppHandle) -> Result<ProfileStore, String> {
-    let dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|e| format!("설정 폴더 위치를 찾을 수 없습니다: {e}"))?;
+    let dir = app.path().app_config_dir().map_err(|e| {
+        trf!(
+            "설정 폴더 위치를 찾을 수 없습니다: {e}",
+            "Cannot locate the settings folder: {e}"
+        )
+    })?;
     Ok(ProfileStore::new(dir.join("profiles.json")))
 }
 

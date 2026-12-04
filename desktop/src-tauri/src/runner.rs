@@ -16,6 +16,7 @@ use tokio::process::Command;
 
 use crate::args::{OutputFormat, Via, build_args};
 use crate::commands::store;
+use crate::i18n::{tr, trf};
 use crate::profile::{SshAuth, folder_name};
 use crate::secrets;
 use crate::ssh::source_label as ssh_source_label;
@@ -77,7 +78,7 @@ impl BatchLock {
         self.0
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
             .map(|_| BatchGuard(&self.0))
-            .map_err(|_| "이미 실행 중입니다".to_string())
+            .map_err(|_| tr("이미 실행 중입니다", "A run is already in progress"))
     }
 }
 
@@ -90,11 +91,18 @@ pub fn decode_line(raw: &[u8]) -> String {
 
 /// Tauri 가 externalBin 을 실행 파일과 같은 디렉터리에 triple 없이 복사해 둔다
 pub fn sidecar_path() -> Result<PathBuf, String> {
-    let exe =
-        std::env::current_exe().map_err(|e| format!("실행 파일 위치를 찾을 수 없습니다: {e}"))?;
-    let dir = exe
-        .parent()
-        .ok_or("실행 파일 디렉터리를 찾을 수 없습니다")?;
+    let exe = std::env::current_exe().map_err(|e| {
+        trf!(
+            "실행 파일 위치를 찾을 수 없습니다: {e}",
+            "Cannot locate the app executable: {e}"
+        )
+    })?;
+    let dir = exe.parent().ok_or_else(|| {
+        tr(
+            "실행 파일 디렉터리를 찾을 수 없습니다",
+            "Cannot locate the app directory",
+        )
+    })?;
     let name = if cfg!(windows) {
         "td-export.exe"
     } else {
@@ -113,12 +121,15 @@ async fn pump<R: AsyncRead + Unpin>(
     let mut buf = Vec::new();
     loop {
         buf.clear();
-        let text = match reader.read_until(b'\n', &mut buf).await {
+        // 번역된 문구로 실패를 판별하지 않도록 상태를 따로 둔다
+        let (text, failed) = match reader.read_until(b'\n', &mut buf).await {
             Ok(0) => return,
-            Ok(_) => decode_line(&buf),
-            Err(e) => format!("출력 읽기 실패: {e}"),
+            Ok(_) => (decode_line(&buf), false),
+            Err(e) => (
+                trf!("출력 읽기 실패: {e}", "Reading output failed: {e}"),
+                true,
+            ),
         };
-        let failed = text.starts_with("출력 읽기 실패");
         emit(BatchEvent::Line {
             profile_id: profile_id.into(),
             stream,
@@ -149,17 +160,28 @@ pub async fn run_one(
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("CLI 실행 실패 ({}): {e}", bin.display()))?;
-    let stdout = child.stdout.take().ok_or("stdout 파이프 없음")?;
-    let stderr = child.stderr.take().ok_or("stderr 파이프 없음")?;
+    let mut child = cmd.spawn().map_err(|e| {
+        trf!(
+            "CLI 실행 실패 ({}): {e}",
+            "Cannot start the CLI ({}): {e}",
+            bin.display()
+        )
+    })?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| tr("stdout 파이프 없음", "No stdout pipe"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| tr("stderr 파이프 없음", "No stderr pipe"))?;
     let (_, _, status) = tokio::join!(
         pump(stdout, Stream::Stdout, profile_id, emit),
         pump(stderr, Stream::Stderr, profile_id, emit),
         child.wait(),
     );
-    let status = status.map_err(|e| format!("CLI 종료 대기 실패: {e}"))?;
+    let status =
+        status.map_err(|e| trf!("CLI 종료 대기 실패: {e}", "Waiting for the CLI failed: {e}"))?;
     Ok(status.code().unwrap_or(-1))
 }
 
@@ -175,7 +197,11 @@ pub async fn run_batch(
 ) -> Result<(), String> {
     let _guard = lock.try_acquire()?;
     if !output_dir.is_dir() {
-        return Err(format!("저장 폴더가 없습니다: {}", output_dir.display()));
+        return Err(trf!(
+            "저장 폴더가 없습니다: {}",
+            "The output folder does not exist: {}",
+            output_dir.display()
+        ));
     }
     let profiles = store(&app)?.load()?;
     let bin = sidecar_path()?;
@@ -198,7 +224,7 @@ pub async fn run_batch(
             name: profile.map_or_else(|| id.clone(), |p| p.name.clone()),
         });
         let result = match profile {
-            None => Err("프로필을 찾을 수 없습니다".to_string()),
+            None => Err(tr("프로필을 찾을 수 없습니다", "Profile not found")),
             Some(p) => {
                 run_profile(
                     &bin,
@@ -240,9 +266,15 @@ async fn run_profile(
     emit: &(dyn Fn(BatchEvent) + Sync),
     reserved: &[u16],
 ) -> Result<i32, String> {
-    let password = secrets::get_password(&p.id)?.ok_or("비밀번호가 저장되어 있지 않습니다")?;
+    let password = secrets::get_password(&p.id)?
+        .ok_or_else(|| tr("비밀번호가 저장되어 있지 않습니다", "No password is stored"))?;
     let dir = output_dir.join(folder_name(&p.name));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("결과 폴더 생성 실패: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        trf!(
+            "결과 폴더 생성 실패: {e}",
+            "Cannot create the result folder: {e}"
+        )
+    })?;
     let Some(t) = &p.ssh else {
         return run_one(
             bin,
@@ -259,12 +291,20 @@ async fn run_profile(
         SshAuth::Agent => None,
         SshAuth::KeyFile => secrets::get_password(&secrets::ssh_account(&p.id))?,
         SshAuth::Password => Some(
-            secrets::get_password(&secrets::ssh_account(&p.id))?
-                .ok_or("SSH 비밀번호가 저장되어 있지 않습니다")?,
+            secrets::get_password(&secrets::ssh_account(&p.id))?.ok_or_else(|| {
+                tr(
+                    "SSH 비밀번호가 저장되어 있지 않습니다",
+                    "No SSH password is stored",
+                )
+            })?,
         ),
     };
-    let exe =
-        std::env::current_exe().map_err(|e| format!("실행 파일 위치를 찾을 수 없습니다: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| {
+        trf!(
+            "실행 파일 위치를 찾을 수 없습니다: {e}",
+            "Cannot locate the app executable: {e}"
+        )
+    })?;
     let db_port = p.port.unwrap_or_else(|| p.db_type.default_port());
     let tunnel = open_tunnel(
         &ssh_binary(),

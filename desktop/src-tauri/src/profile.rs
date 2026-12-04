@@ -2,11 +2,11 @@
 //!
 //! 비밀번호는 이 타입에 두지 않는다 (키체인 전용, `secrets` 모듈). 그래서 JSON 에는 절대 남지 않는다.
 
-use std::fs;
-use std::io::Write;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+
+use crate::i18n::{tr, trf};
 
 /// DB 종류 — 직렬화 값이 CLI `--db-type` 값과 같다
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,8 +89,12 @@ pub struct SshTunnel {
 }
 
 /// 터널에서 verify-full 을 막는 이유 — CLI 가 127.0.0.1 로 접속해 인증서 호스트 이름이 맞지 않는다
-pub const SSH_VERIFY_FULL_MSG: &str =
-    "SSH 터널에서는 호스트 이름 검증(verify-full)을 쓸 수 없습니다. verify-ca를 쓰세요.";
+pub fn ssh_verify_full_msg() -> String {
+    tr(
+        "SSH 터널에서는 호스트 이름 검증(verify-full)을 쓸 수 없습니다. verify-ca를 쓰세요.",
+        "Host name verification (verify-full) cannot be used through an SSH tunnel. Use verify-ca.",
+    )
+}
 
 /// 태그 하나의 최대 길이(문자 수)
 pub const MAX_TAG_LEN: usize = 32;
@@ -153,30 +157,42 @@ impl Profile {
     /// 저장 전 검증. `others` 는 저장소의 전체 목록 (자기 자신 포함 가능).
     pub fn validate(&self, others: &[Profile]) -> Result<(), String> {
         if is_blank(&self.name) {
-            return Err("이름(Name)을 입력하세요".into());
+            return Err(tr("이름(Name)을 입력하세요", "Enter a name"));
         }
         if is_blank(&self.endpoint) {
-            return Err("Endpoint 를 입력하세요".into());
+            return Err(tr("Endpoint 를 입력하세요", "Enter an Endpoint"));
         }
         if is_blank(&self.user) {
-            return Err("User 를 입력하세요".into());
+            return Err(tr("User 를 입력하세요", "Enter a User"));
         }
         if self.port == Some(0) {
-            return Err("Port 는 1~65535 사이여야 합니다".into());
+            return Err(tr(
+                "Port 는 1~65535 사이여야 합니다",
+                "Port must be between 1 and 65535",
+            ));
         }
         if self.db_type == DbKind::Postgres && self.database.as_deref().is_none_or(is_blank) {
-            return Err("PostgreSQL 은 Database 를 입력해야 합니다".into());
+            return Err(tr(
+                "PostgreSQL 은 Database 를 입력해야 합니다",
+                "PostgreSQL needs a Database",
+            ));
         }
         if let Some(t) = &self.ssh {
             validate_ssh(t, self.ssl_mode)?;
         }
         if self.tags.iter().any(|t| t.chars().count() > MAX_TAG_LEN) {
-            return Err(format!("태그는 {MAX_TAG_LEN}자 이하여야 합니다"));
+            return Err(trf!(
+                "태그는 {MAX_TAG_LEN}자 이하여야 합니다",
+                "Tags must be {MAX_TAG_LEN} characters or fewer"
+            ));
         }
         if self.ssl_ca.is_some()
             && !matches!(self.ssl_mode, Some(SslMode::VerifyCa | SslMode::VerifyFull))
         {
-            return Err("CA 파일은 SSL 모드 verify-ca 또는 verify-full 과 함께 쓰세요".into());
+            return Err(tr(
+                "CA 파일은 SSL 모드 verify-ca 또는 verify-full 과 함께 쓰세요",
+                "A CA file needs SSL mode verify-ca or verify-full",
+            ));
         }
         // 실제 결과 폴더 이름으로, 대소문자 무시(macOS·Windows 파일 시스템)로 비교 — 겹치면 결과를 덮어쓴다
         let folder = folder_name(&self.name).to_lowercase();
@@ -184,9 +200,10 @@ impl Profile {
             .iter()
             .any(|o| o.id != self.id && folder_name(&o.name).to_lowercase() == folder)
         {
-            return Err(format!(
-                "결과 폴더 이름(\"{}\")이 겹치는 프로필이 있습니다 — 이름을 바꾸세요",
-                folder_name(&self.name)
+            let folder = folder_name(&self.name);
+            return Err(trf!(
+                "결과 폴더 이름(\"{folder}\")이 겹치는 프로필이 있습니다 — 이름을 바꾸세요",
+                "Another profile uses the same result folder (\"{folder}\") — choose a different name"
             ));
         }
         Ok(())
@@ -197,22 +214,31 @@ impl Profile {
 fn validate_ssh(t: &SshTunnel, ssl_mode: Option<SslMode>) -> Result<(), String> {
     let host = t.host.trim();
     if host.is_empty() {
-        return Err("SSH 호스트를 입력하세요".into());
+        return Err(tr("SSH 호스트를 입력하세요", "Enter an SSH host"));
     }
     if host.starts_with('-') {
-        return Err("SSH 호스트는 '-' 로 시작할 수 없습니다".into());
+        return Err(tr(
+            "SSH 호스트는 '-' 로 시작할 수 없습니다",
+            "The SSH host cannot start with '-'",
+        ));
     }
     if t.user.as_deref().is_some_and(|u| u.trim().starts_with('-')) {
-        return Err("SSH 사용자는 '-' 로 시작할 수 없습니다".into());
+        return Err(tr(
+            "SSH 사용자는 '-' 로 시작할 수 없습니다",
+            "The SSH user cannot start with '-'",
+        ));
     }
     if t.port == Some(0) || t.local_port == Some(0) {
-        return Err("SSH 포트와 로컬 포트는 1~65535 사이여야 합니다".into());
+        return Err(tr(
+            "SSH 포트와 로컬 포트는 1~65535 사이여야 합니다",
+            "SSH and local ports must be between 1 and 65535",
+        ));
     }
     if t.auth == SshAuth::KeyFile && t.key_file.is_none() {
-        return Err("SSH 키 파일을 선택하세요".into());
+        return Err(tr("SSH 키 파일을 선택하세요", "Choose an SSH key file"));
     }
     if ssl_mode == Some(SslMode::VerifyFull) {
-        return Err(SSH_VERIFY_FULL_MSG.into());
+        return Err(ssh_verify_full_msg());
     }
     Ok(())
 }
@@ -247,63 +273,7 @@ pub fn folder_name(name: &str) -> String {
 }
 
 /// `profiles.json` 파일 저장소
-pub struct ProfileStore {
-    path: PathBuf,
-}
-
-impl ProfileStore {
-    pub fn new(path: PathBuf) -> Self {
-        Self { path }
-    }
-
-    fn sibling(&self, suffix: &str) -> PathBuf {
-        let mut name = self.path.file_name().unwrap_or_default().to_os_string();
-        name.push(suffix);
-        self.path.with_file_name(name)
-    }
-
-    /// 파일이 없으면 빈 목록. 깨진 파일은 덮어쓰지 않고 `.bak` 으로 복사해 둔 뒤 에러를 돌려준다.
-    pub fn load(&self) -> Result<Vec<Profile>, String> {
-        let text = match fs::read_to_string(&self.path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(format!("프로필 파일을 읽을 수 없습니다: {e}")),
-        };
-        serde_json::from_str(&text).map_err(|e| {
-            let backup = self.sibling(".bak");
-            match fs::copy(&self.path, &backup) {
-                Ok(_) => format!(
-                    "프로필 파일({})을 읽을 수 없어 {} 으로 백업했습니다. \
-                     원본 파일을 옮기거나 지우면 빈 목록으로 새로 시작합니다: {e}",
-                    self.path.display(),
-                    backup.display()
-                ),
-                Err(copy_err) => format!(
-                    "프로필 파일({})을 읽을 수 없고 백업도 실패했습니다. \
-                     직접 복사해 둔 뒤 원본 파일을 옮기거나 지우면 새로 시작합니다: {e} / {copy_err}",
-                    self.path.display()
-                ),
-            }
-        })
-    }
-
-    /// 임시 파일에 쓰고 rename — 저장 도중 죽어도 기존 목록이 깨지지 않는다.
-    pub fn save(&self, profiles: &[Profile]) -> Result<(), String> {
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("설정 폴더 생성 실패: {e}"))?;
-        }
-        let json = serde_json::to_string_pretty(profiles)
-            .map_err(|e| format!("프로필 직렬화 실패: {e}"))?;
-        let tmp = self.sibling(".tmp");
-        let write = || -> std::io::Result<()> {
-            let mut file = fs::File::create(&tmp)?;
-            file.write_all(json.as_bytes())?;
-            file.sync_all()?;
-            fs::rename(&tmp, &self.path)
-        };
-        write().map_err(|e| format!("프로필 저장 실패: {e}"))
-    }
-}
+pub type ProfileStore = crate::json_store::JsonStore<Vec<Profile>>;
 
 #[cfg(test)]
 mod tests {
@@ -547,6 +517,18 @@ mod tests {
         let others = vec![mysql("1", "con")];
         assert!(mysql("2", "_con").validate(&others).is_err());
         assert!(mysql("2", "운영-2").validate(&[mysql("1", "운영")]).is_ok());
+    }
+
+    #[test]
+    fn profile_validate_message_in_english() {
+        crate::i18n::set_lang(crate::i18n::Lang::En);
+        let p = Profile {
+            endpoint: " ".into(),
+            ..mysql("1", "a")
+        };
+        let err = p.validate(&[]).unwrap_err();
+        crate::i18n::set_lang(crate::i18n::Lang::Ko);
+        assert!(err.contains("Endpoint") && err.is_ascii(), "{err}");
     }
 
     #[test]

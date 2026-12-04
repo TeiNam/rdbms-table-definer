@@ -2,6 +2,8 @@
 //!
 //! 계정 키는 프로필 id 다. 에러 문구에 비밀번호 값을 넣지 않는다.
 
+use crate::i18n::trf;
+
 const SERVICE: &str = "td-export";
 
 /// SSH 비밀번호·키 암호의 키체인 계정 (DB 비밀번호 계정은 프로필 id 그대로)
@@ -10,13 +12,17 @@ pub fn ssh_account(profile_id: &str) -> String {
 }
 
 fn entry(profile_id: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, profile_id).map_err(|e| format!("키체인 접근 실패: {e}"))
+    keyring::Entry::new(SERVICE, profile_id)
+        .map_err(|e| trf!("키체인 접근 실패: {e}", "Keychain access failed: {e}"))
 }
 
 pub fn set_password(profile_id: &str, password: &str) -> Result<(), String> {
-    entry(profile_id)?
-        .set_password(password)
-        .map_err(|e| format!("키체인 저장 실패: {e}"))
+    entry(profile_id)?.set_password(password).map_err(|e| {
+        trf!(
+            "키체인 저장 실패: {e}",
+            "Saving to the keychain failed: {e}"
+        )
+    })
 }
 
 /// 항목이 없으면 `Ok(None)`
@@ -24,7 +30,10 @@ pub fn get_password(profile_id: &str) -> Result<Option<String>, String> {
     match entry(profile_id)?.get_password() {
         Ok(pw) => Ok(Some(pw)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(format!("키체인 읽기 실패: {e}")),
+        Err(e) => Err(trf!(
+            "키체인 읽기 실패: {e}",
+            "Reading the keychain failed: {e}"
+        )),
     }
 }
 
@@ -32,7 +41,10 @@ pub fn get_password(profile_id: &str) -> Result<Option<String>, String> {
 pub fn delete_password(profile_id: &str) -> Result<(), String> {
     match entry(profile_id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("키체인 삭제 실패: {e}")),
+        Err(e) => Err(trf!(
+            "키체인 삭제 실패: {e}",
+            "Deleting from the keychain failed: {e}"
+        )),
     }
 }
 

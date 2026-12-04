@@ -12,6 +12,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, ChildStderr, Command};
 use tokio::task::JoinHandle;
 
+use crate::i18n::{tr, trf};
 use crate::profile::SshTunnel;
 use crate::runner::{BatchEvent, Stream, decode_line};
 use crate::ssh::{
@@ -166,10 +167,19 @@ pub(crate) async fn open_tunnel_with(
     let mut last_error = String::new();
     for _ in 0..attempts {
         let port = match t.local_port {
-            Some(p) if !port_available(p) => return Err(format!("로컬 포트 {p} 이 사용 중입니다")),
+            Some(p) if !port_available(p) => {
+                return Err(trf!(
+                    "로컬 포트 {p} 이 사용 중입니다",
+                    "Local port {p} is already in use"
+                ));
+            }
             Some(p) => p,
-            None => pick_free_port(reserved)
-                .map_err(|e| format!("로컬 포트를 고르지 못했습니다: {e}"))?,
+            None => pick_free_port(reserved).map_err(|e| {
+                trf!(
+                    "로컬 포트를 고르지 못했습니다: {e}",
+                    "Cannot choose a local port: {e}"
+                )
+            })?,
         };
         let mut args = ssh_args(t, db_host, db_port, port, secret.is_some());
         let host_at = args.len() - 1;
@@ -225,13 +235,17 @@ async fn attempt(
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| AttemptError::Failed(format!("ssh 실행 실패 ({}): {e}", bin.display())))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        AttemptError::Failed(trf!(
+            "ssh 실행 실패 ({}): {e}",
+            "Cannot start ssh ({}): {e}",
+            bin.display()
+        ))
+    })?;
     let stderr = child
         .stderr
         .take()
-        .ok_or_else(|| AttemptError::Failed("ssh stderr 파이프 없음".into()))?;
+        .ok_or_else(|| AttemptError::Failed(tr("ssh stderr 파이프 없음", "No ssh stderr pipe")))?;
     let mut reader = BufReader::new(stderr);
     let mut buf = Vec::new();
     let mut state = StderrState {
@@ -249,8 +263,9 @@ async fn attempt(
         if state.ready {
             return match child.try_wait() {
                 Ok(None) => Ok(ready(child, reader, port)),
-                _ => Err(AttemptError::Failed(format!(
+                _ => Err(AttemptError::Failed(trf!(
                     "SSH 터널 실패: ssh 가 바로 끝났습니다 — {}",
+                    "SSH tunnel failed: ssh exited right away — {}",
                     state.last_line
                 ))),
             };
@@ -277,12 +292,17 @@ async fn attempt(
             .await;
             let code = status.code().unwrap_or(-1);
             if code == 0 {
-                return Err(AttemptError::Failed(format!(
+                return Err(AttemptError::Failed(trf!(
                     "SSH 터널이 준비되기 전에 ssh 가 끝났습니다 (exit 0) — ~/.ssh/config 의 ForkAfterAuthentication·ControlMaster 설정을 확인하세요 {}",
+                    "ssh exited before the tunnel was ready (exit 0) — check ForkAfterAuthentication/ControlMaster in ~/.ssh/config {}",
                     state.last_line
                 )));
             }
-            let msg = format!("SSH 터널 실패 (exit {code}): {}", state.last_line);
+            let msg = trf!(
+                "SSH 터널 실패 (exit {code}): {}",
+                "SSH tunnel failed (exit {code}): {}",
+                state.last_line
+            );
             return Err(if is_port_conflict(&state.last_line) {
                 AttemptError::PortConflict(msg)
             } else {
@@ -292,8 +312,9 @@ async fn attempt(
         if Instant::now() >= deadline {
             let _ = child.start_kill();
             let _ = child.wait().await;
-            return Err(AttemptError::Failed(format!(
+            return Err(AttemptError::Failed(trf!(
                 "SSH 터널이 {}초 안에 준비되지 않았습니다 {}",
+                "The SSH tunnel was not ready within {} s {}",
                 timeout.as_secs_f32(),
                 state.last_line
             )));

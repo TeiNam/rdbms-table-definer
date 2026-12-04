@@ -2,9 +2,12 @@
 
 mod args;
 mod commands;
+mod i18n;
+mod json_store;
 mod profile;
 mod runner;
 mod secrets;
+mod settings;
 mod ssh;
 mod tunnel;
 
@@ -19,15 +22,24 @@ pub fn askpass_reply_from_env() -> Option<String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // 저장된 언어가 있으면 앱 문구(오류 등)를 그 언어로
+            if let Some(lang) = settings::load_settings(app.handle()).language {
+                i18n::set_lang(lang);
+            }
+            Ok(())
+        })
         .manage(runner::BatchLock::default())
         .invoke_handler(tauri::generate_handler![
             commands::list_profiles,
             commands::save_profile,
             commands::delete_profile,
             runner::run_batch,
+            settings::get_settings,
+            settings::save_settings,
         ])
         .build(tauri::generate_context!())
-        .expect("Table Definer 실행 실패")
+        .expect("Table Definer failed to start")
         .run(|_, event| {
             // 종료할 때 async 작업은 drop 되지 않으므로, 열려 있는 SSH 터널을 직접 끝낸다
             if let tauri::RunEvent::Exit = event {
