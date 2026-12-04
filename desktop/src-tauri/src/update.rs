@@ -14,7 +14,7 @@ use crate::menu::REPO_URL;
 pub const HOME_URL: &str = "https://rastalion.dev";
 
 pub const RELEASES_API: &str =
-    "https://api.github.com/repos/TeiNam/table-define-exporter/releases/latest";
+    "https://api.github.com/repos/TeiNam/rdbms-table-definer/releases/latest";
 const USER_AGENT: &str = "table-definer";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -165,12 +165,12 @@ mod tests {
 
     #[test]
     fn parse_release_reads_tag_and_url() {
-        let json = r#"{"tag_name":"v0.1.60","html_url":"https://github.com/TeiNam/table-define-exporter/releases/tag/v0.1.60","name":"x"}"#;
+        let json = r#"{"tag_name":"v0.1.60","html_url":"https://github.com/TeiNam/rdbms-table-definer/releases/tag/v0.1.60","name":"x"}"#;
         assert_eq!(
             parse_release(json).unwrap(),
             (
                 "v0.1.60".to_string(),
-                "https://github.com/TeiNam/table-define-exporter/releases/tag/v0.1.60".to_string()
+                "https://github.com/TeiNam/rdbms-table-definer/releases/tag/v0.1.60".to_string()
             )
         );
     }
@@ -184,17 +184,17 @@ mod tests {
     #[test]
     fn is_allowed_url_only_repo() {
         assert!(is_allowed_url(
-            "https://github.com/TeiNam/table-define-exporter/releases/tag/v0.1.60"
+            "https://github.com/TeiNam/rdbms-table-definer/releases/tag/v0.1.60"
         ));
         assert!(is_allowed_url(
-            "https://github.com/TeiNam/table-define-exporter/releases"
+            "https://github.com/TeiNam/rdbms-table-definer/releases"
         ));
         assert!(!is_allowed_url(
-            "https://github.com/TeiNam/table-define-exporter"
+            "https://github.com/TeiNam/rdbms-table-definer"
         ));
         assert!(!is_allowed_url("https://github.com/evil/x"));
         assert!(!is_allowed_url(
-            "https://github.com/TeiNam/table-define-exporter.evil.com/"
+            "https://github.com/TeiNam/rdbms-table-definer.evil.com/"
         ));
         assert!(!is_allowed_url("javascript:alert(1)"));
     }
@@ -203,7 +203,7 @@ mod tests {
     fn release_url_for_tag_builds_repo_url() {
         assert_eq!(
             release_url_for_tag("v0.1.60").unwrap(),
-            "https://github.com/TeiNam/table-define-exporter/releases/tag/v0.1.60"
+            "https://github.com/TeiNam/rdbms-table-definer/releases/tag/v0.1.60"
         );
         // 태그 형식이 아니면 거절 — 경로 조작(..)·인코딩으로 다른 저장소가 열리지 않게
         assert!(release_url_for_tag("../../attacker/repo").is_err());
@@ -214,13 +214,13 @@ mod tests {
     #[test]
     fn is_allowed_url_rejects_dot_segments() {
         assert!(!is_allowed_url(
-            "https://github.com/TeiNam/table-define-exporter/../../attacker/repo"
+            "https://github.com/TeiNam/rdbms-table-definer/../../attacker/repo"
         ));
         assert!(!is_allowed_url(
-            "https://github.com/TeiNam/table-define-exporter/%2e%2e/x"
+            "https://github.com/TeiNam/rdbms-table-definer/%2e%2e/x"
         ));
         assert!(!is_allowed_url(
-            "https://github.com/TeiNam/table-define-exporter/releases\\..\\x"
+            "https://github.com/TeiNam/rdbms-table-definer/releases\\..\\x"
         ));
     }
 
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(link_url("home").unwrap(), "https://rastalion.dev");
         assert_eq!(
             link_url("repo").unwrap(),
-            "https://github.com/TeiNam/table-define-exporter"
+            "https://github.com/TeiNam/rdbms-table-definer"
         );
         assert!(link_url("https://evil.example").is_err());
     }

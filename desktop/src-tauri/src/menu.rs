@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::i18n::tr;
 
-pub const REPO_URL: &str = "https://github.com/TeiNam/table-define-exporter";
+pub const REPO_URL: &str = "https://github.com/TeiNam/rdbms-table-definer";
 pub const MENU_SETTINGS: &str = "settings";
 pub const MENU_SSH: &str = "ssh-connections";
 /// 링크를 누를 수 있게 기본 About 대신 앱 안의 정보 창을 연다
