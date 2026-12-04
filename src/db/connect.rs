@@ -49,6 +49,7 @@ use crate::model::{RunConfig, SslMode};
 ///     database: None,
 ///     tls: Default::default(),
 ///     skip_definer: false,
+///     source_label: None,
 /// };
 /// let _options = mysql_options(&cfg);
 /// ```
@@ -99,6 +100,7 @@ pub fn mysql_options(config: &RunConfig) -> MySqlConnectOptions {
 ///     database: Some("app".to_string()),
 ///     tls: Default::default(),
 ///     skip_definer: false,
+///     source_label: None,
 /// };
 /// let _options = pg_options(&cfg);
 /// ```

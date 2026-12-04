@@ -81,6 +81,11 @@ struct Cli {
     #[arg(long = "output-dir", value_name = "DIR")]
     output_dir: Option<std::path::PathBuf>,
 
+    /// 출력 파일 이름의 접속 라벨(`{endpoint}` 부분)을 이 값으로 바꾼다 — SSH 터널처럼 실제 접속
+    /// 주소(127.0.0.1:임의포트)와 원래 DB 주소가 다를 때 파일 이름을 유지하려는 용도
+    #[arg(long = "source-label", value_name = "TEXT")]
+    source_label: Option<String>,
+
     /// 경고(건너뛴 객체·조회 실패)가 하나라도 있으면 출력 파일은 그대로 두고 실패(종료 코드 1)로
     /// 끝낸다 — 불완전한 출력을 성공으로 넘기면 안 되는 자동화용
     #[arg(long)]
@@ -117,6 +122,7 @@ impl Cli {
             except_tables: self.except_tables,
             tls: TlsOptions::new(self.ssl_mode, ssl_ca)?,
             skip_definer: self.skip_definer,
+            source_label: self.source_label,
         })
     }
 }
