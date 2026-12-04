@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "td-export",
+  "productName": "Table Definer",
   "version": "0.1.0",
   "identifier": "dev.teinam.td-export",
   "build": {
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "td-export",
+        "title": "Table Definer",
         "width": 1200,
         "height": 800,
         "minWidth": 960,

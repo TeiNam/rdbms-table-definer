@@ -127,7 +127,7 @@ RUST_LOG=debug ./td-export
 
 숫자 대신 이름(`excel`, `postgres` 등) 입력도 그대로 지원합니다.
 
-## 데스크톱 앱 (베타)
+## 데스크톱 앱 Table Definer (베타)
 
 CLI와 같은 입력을 폼으로 채워 실행하는 Tauri 데스크톱 앱입니다 (`desktop/`). 앱은 번들된 `td-export` CLI를 실행하고, 진행 로그를 화면에 실시간으로 보여줍니다.
 
