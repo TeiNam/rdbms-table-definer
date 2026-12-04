@@ -40,13 +40,23 @@ fn flag(name: &str, value: impl Into<OsString>) -> [OsString; 2] {
     [name.into(), value.into()]
 }
 
+/// SSH 터널로 접속할 때 — CLI 는 127.0.0.1:local_port 로 접속하고, 파일 이름 라벨은 원래 DB 주소로
+pub struct Via {
+    pub local_port: u16,
+    pub label: String,
+}
+
 pub fn build_args(
     p: &Profile,
     format: OutputFormat,
     strict: bool,
     out_dir: &Path,
+    via: Option<&Via>,
 ) -> Vec<OsString> {
-    let port = p.port.unwrap_or_else(|| p.db_type.default_port());
+    let port = via
+        .map(|v| v.local_port)
+        .unwrap_or_else(|| p.port.unwrap_or_else(|| p.db_type.default_port()));
+    let endpoint = via.map_or(p.endpoint.trim(), |_| "127.0.0.1");
     let database = match p.db_type {
         DbKind::Postgres => p.database.as_deref().map(|d| flag("--database", d.trim())),
         DbKind::Mysql => None,
@@ -54,7 +64,7 @@ pub fn build_args(
     let pairs = [
         Some(flag("--output", format.cli_value())),
         Some(flag("--db-type", p.db_type.cli_value())),
-        Some(flag("--endpoint", p.endpoint.trim())),
+        Some(flag("--endpoint", endpoint)),
         Some(flag("--port", port.to_string())),
         Some(flag("--user", p.user.trim())),
         database,
@@ -72,6 +82,10 @@ pub fn build_args(
         .flatten()
         .flatten()
         .chain(switches.into_iter().flatten())
+        .chain(
+            via.into_iter()
+                .flat_map(|v| flag("--source-label", v.label.as_str())),
+        )
         .chain(flag("--output-dir", out_dir.as_os_str()))
         .collect()
 }
@@ -108,12 +122,40 @@ mod tests {
     }
 
     #[test]
+    fn build_args_via_tunnel() {
+        let p = Profile {
+            db_type: DbKind::Postgres,
+            database: Some("app".into()),
+            endpoint: "db.internal".into(),
+            ..mysql()
+        };
+        let via = Via {
+            local_port: 15000,
+            label: "db.internal@app".into(),
+        };
+        let args = strs(&build_args(
+            &p,
+            OutputFormat::Excel,
+            false,
+            Path::new("/o"),
+            Some(&via),
+        ));
+        let pair = |a: &str, b: &str| args.windows(2).any(|w| w[0] == a && w[1] == b);
+        assert!(pair("--endpoint", "127.0.0.1"));
+        assert!(pair("--port", "15000"));
+        assert!(pair("--source-label", "db.internal@app"));
+        assert!(!args.iter().any(|a| a == "db.internal"));
+        assert_eq!(&args[args.len() - 2..], ["--output-dir", "/o"]);
+    }
+
+    #[test]
     fn build_args_mysql_minimal() {
         let args = strs(&build_args(
             &mysql(),
             OutputFormat::Markdown,
             false,
             Path::new("/out/a"),
+            None,
         ));
         assert_eq!(
             args,
@@ -152,6 +194,7 @@ mod tests {
             OutputFormat::Sql,
             true,
             Path::new("/out/a"),
+            None,
         ));
         assert_eq!(
             args,
@@ -191,7 +234,13 @@ mod tests {
             except_tables: " , ".into(),
             ..mysql()
         };
-        let args = strs(&build_args(&p, OutputFormat::Excel, false, Path::new("/o")));
+        let args = strs(&build_args(
+            &p,
+            OutputFormat::Excel,
+            false,
+            Path::new("/o"),
+            None,
+        ));
         let i = args.iter().position(|a| a == "--target-db").unwrap();
         assert_eq!(args[i + 1], "public,app");
         assert!(!args.contains(&"--except-tables".to_string()));
@@ -204,6 +253,7 @@ mod tests {
             OutputFormat::Excel,
             true,
             Path::new("/o"),
+            None,
         ));
         assert!(args.iter().all(|a| !a.to_lowercase().contains("password")));
     }

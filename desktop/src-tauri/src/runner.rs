@@ -14,10 +14,12 @@ use tauri::{AppHandle, State};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
 
-use crate::args::{OutputFormat, build_args};
+use crate::args::{OutputFormat, Via, build_args};
 use crate::commands::store;
-use crate::profile::folder_name;
+use crate::profile::{SshAuth, folder_name};
 use crate::secrets;
+use crate::ssh::source_label as ssh_source_label;
+use crate::tunnel::{open_tunnel, ssh_binary};
 
 /// Windows 에서 CLI 실행 시 콘솔 창이 뜨지 않게 하는 플래그
 #[cfg(windows)]
@@ -224,8 +226,54 @@ async fn run_profile(
     let password = secrets::get_password(&p.id)?.ok_or("비밀번호가 저장되어 있지 않습니다")?;
     let dir = output_dir.join(folder_name(&p.name));
     std::fs::create_dir_all(&dir).map_err(|e| format!("결과 폴더 생성 실패: {e}"))?;
-    let args = build_args(p, format, strict, &dir);
-    run_one(bin, &args, &password, &p.id, emit).await
+    let Some(t) = &p.ssh else {
+        return run_one(
+            bin,
+            &build_args(p, format, strict, &dir, None),
+            &password,
+            &p.id,
+            emit,
+        )
+        .await;
+    };
+
+    // SSH 터널: 열고 → CLI 를 127.0.0.1:로컬포트로 → 성공·실패와 관계없이 닫는다
+    let secret = match t.auth {
+        SshAuth::Agent => None,
+        SshAuth::KeyFile => secrets::get_password(&secrets::ssh_account(&p.id))?,
+        SshAuth::Password => Some(
+            secrets::get_password(&secrets::ssh_account(&p.id))?
+                .ok_or("SSH 비밀번호가 저장되어 있지 않습니다")?,
+        ),
+    };
+    let exe =
+        std::env::current_exe().map_err(|e| format!("실행 파일 위치를 찾을 수 없습니다: {e}"))?;
+    let db_port = p.port.unwrap_or_else(|| p.db_type.default_port());
+    let tunnel = open_tunnel(
+        &ssh_binary(),
+        t,
+        &p.endpoint,
+        db_port,
+        secret.as_deref(),
+        &exe,
+        &p.id,
+        emit,
+    )
+    .await?;
+    let via = Via {
+        local_port: tunnel.local_port,
+        label: ssh_source_label(p),
+    };
+    let result = run_one(
+        bin,
+        &build_args(p, format, strict, &dir, Some(&via)),
+        &password,
+        &p.id,
+        emit,
+    )
+    .await;
+    tunnel.close(&p.id, emit).await;
+    result
 }
 
 #[cfg(test)]

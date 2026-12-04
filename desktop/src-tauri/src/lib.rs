@@ -8,6 +8,13 @@ mod secrets;
 mod ssh;
 mod tunnel;
 
+/// 앱 실행 파일이 ssh 의 askpass 로 불렸으면 돌려줄 비밀값 — main 맨 앞에서 확인하고, 있으면 창 없이 끝낸다
+pub fn askpass_reply_from_env() -> Option<String> {
+    let flag = std::env::var(ssh::ASKPASS_FLAG_ENV).ok();
+    let secret = std::env::var(ssh::ASKPASS_SECRET_ENV).ok();
+    ssh::askpass_reply(flag.as_deref(), secret.as_deref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()

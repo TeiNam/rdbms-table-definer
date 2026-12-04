@@ -264,7 +264,7 @@ async function save(event) {
       ? { kind: "set", value: f.password.value }
       : { kind: "keep" };
   try {
-    await invoke("save_profile", { profile: readForm(), password });
+    await invoke("save_profile", { profile: readForm(), password, sshPassword: { kind: "keep" } });
     f.password.value = ""; // 비밀번호는 화면에 남기지 않는다
     box.close();
     onChanged(await invoke("list_profiles"));

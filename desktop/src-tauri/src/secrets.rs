@@ -4,6 +4,11 @@
 
 const SERVICE: &str = "td-export";
 
+/// SSH 비밀번호·키 암호의 키체인 계정 (DB 비밀번호 계정은 프로필 id 그대로)
+pub fn ssh_account(profile_id: &str) -> String {
+    format!("{profile_id}:ssh")
+}
+
 fn entry(profile_id: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(SERVICE, profile_id).map_err(|e| format!("키체인 접근 실패: {e}"))
 }
