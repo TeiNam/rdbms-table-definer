@@ -20,6 +20,7 @@ use crate::i18n::{tr, trf};
 use crate::profile::{SshAuth, folder_name};
 use crate::secrets;
 use crate::ssh::source_label as ssh_source_label;
+use crate::ssh_conn::{SshConnection, conn_store, reserved_ports, resolve_tunnel};
 use crate::tunnel::{open_tunnel, ssh_binary};
 
 /// Windows 에서 CLI 실행 시 콘솔 창이 뜨지 않게 하는 플래그
@@ -206,10 +207,9 @@ pub async fn run_batch(
     let profiles = store(&app)?.load()?;
     let bin = sidecar_path()?;
     // 다른 프로필이 고정해 둔 로컬 포트는 자동 할당에서 뺀다
-    let reserved: Vec<u16> = profiles
-        .iter()
-        .filter_map(|p| p.ssh.as_ref()?.local_port)
-        .collect();
+    let reserved = reserved_ports(&profiles);
+    // 연결된 SSH 접속 목록 — 읽기 실패는 연결을 쓰는 프로필에서만 실패로 드러난다
+    let conns = conn_store(&app).and_then(|s| s.load());
     // 화면이 닫혀 전송이 실패해도 실행은 계속한다
     let emit = |e: BatchEvent| {
         let _ = on_event.send(e);
@@ -226,16 +226,16 @@ pub async fn run_batch(
         let result = match profile {
             None => Err(tr("프로필을 찾을 수 없습니다", "Profile not found")),
             Some(p) => {
-                run_profile(
-                    &bin,
-                    p,
-                    output_format,
+                let ctx = BatchCtx {
+                    bin: &bin,
+                    format: output_format,
                     strict,
-                    &output_dir,
-                    &emit,
-                    &reserved,
-                )
-                .await
+                    output_dir: &output_dir,
+                    emit: &emit,
+                    reserved: &reserved,
+                    conns: &conns,
+                };
+                run_profile(&ctx, p).await
             }
         };
         let (exit_code, error) = match result {
@@ -257,15 +257,29 @@ pub async fn run_batch(
     Ok(())
 }
 
-async fn run_profile(
-    bin: &Path,
-    p: &crate::profile::Profile,
+/// 한 번의 일괄 실행 동안 모든 프로필이 같이 쓰는 값
+struct BatchCtx<'a> {
+    bin: &'a Path,
     format: OutputFormat,
     strict: bool,
-    output_dir: &Path,
-    emit: &(dyn Fn(BatchEvent) + Sync),
-    reserved: &[u16],
-) -> Result<i32, String> {
+    output_dir: &'a Path,
+    emit: &'a (dyn Fn(BatchEvent) + Sync),
+    /// 자동 포트에서 뺄 고정 로컬 포트
+    reserved: &'a [u16],
+    /// 저장된 SSH 접속 — 읽기 실패는 연결을 쓰는 프로필에서만 드러난다
+    conns: &'a Result<Vec<SshConnection>, String>,
+}
+
+async fn run_profile(ctx: &BatchCtx<'_>, p: &crate::profile::Profile) -> Result<i32, String> {
+    let BatchCtx {
+        bin,
+        format,
+        strict,
+        output_dir,
+        emit,
+        reserved,
+        conns,
+    } = *ctx;
     let password = secrets::get_password(&p.id)?
         .ok_or_else(|| tr("비밀번호가 저장되어 있지 않습니다", "No password is stored"))?;
     let dir = output_dir.join(folder_name(&p.name));
@@ -275,7 +289,13 @@ async fn run_profile(
             "Cannot create the result folder: {e}"
         )
     })?;
-    let Some(t) = &p.ssh else {
+    // 직접 입력이면 그대로, 연결이면 저장된 SSH 접속에서 터널 설정과 비밀값 계정을 찾는다
+    let resolved = match (&p.ssh_link, conns) {
+        (Some(_), Err(e)) => return Err(e.clone()),
+        (Some(_), Ok(list)) => resolve_tunnel(p, list)?,
+        (None, _) => resolve_tunnel(p, &[])?,
+    };
+    let Some((tunnel_cfg, secret_account)) = resolved else {
         return run_one(
             bin,
             &build_args(p, format, strict, &dir, None),
@@ -287,17 +307,16 @@ async fn run_profile(
     };
 
     // SSH 터널: 열고 → CLI 를 127.0.0.1:로컬포트로 → 성공·실패와 관계없이 닫는다
+    let t = &tunnel_cfg;
     let secret = match t.auth {
         SshAuth::Agent => None,
-        SshAuth::KeyFile => secrets::get_password(&secrets::ssh_account(&p.id))?,
-        SshAuth::Password => Some(
-            secrets::get_password(&secrets::ssh_account(&p.id))?.ok_or_else(|| {
-                tr(
-                    "SSH 비밀번호가 저장되어 있지 않습니다",
-                    "No SSH password is stored",
-                )
-            })?,
-        ),
+        SshAuth::KeyFile => secrets::get_password(&secret_account)?,
+        SshAuth::Password => Some(secrets::get_password(&secret_account)?.ok_or_else(|| {
+            tr(
+                "SSH 비밀번호가 저장되어 있지 않습니다",
+                "No SSH password is stored",
+            )
+        })?),
     };
     let exe = std::env::current_exe().map_err(|e| {
         trf!(

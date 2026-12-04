@@ -116,6 +116,40 @@ pub(crate) fn remove_connection(
     store.save(&next)
 }
 
+/// 실행할 터널과 비밀값 키체인 계정 — 직접 입력이면 `<프로필 id>:ssh`, 연결이면 `ssh-conn:<접속 id>`
+pub fn resolve_tunnel(
+    p: &Profile,
+    conns: &[SshConnection],
+) -> Result<Option<(SshTunnel, String)>, String> {
+    if let Some(t) = &p.ssh {
+        return Ok(Some((t.clone(), secrets::ssh_account(&p.id))));
+    }
+    let Some(link) = &p.ssh_link else {
+        return Ok(None);
+    };
+    let conn = conns
+        .iter()
+        .find(|c| c.id == link.connection_id)
+        .ok_or_else(|| tr("SSH 접속을 찾을 수 없습니다", "SSH connection not found"))?;
+    Ok(Some((
+        conn.tunnel(link.local_port),
+        secrets::ssh_conn_account(&conn.id),
+    )))
+}
+
+/// 자동 포트에서 뺄 포트 — 직접 입력·연결 양쪽의 고정 로컬 포트
+pub fn reserved_ports(profiles: &[Profile]) -> Vec<u16> {
+    profiles
+        .iter()
+        .filter_map(|p| {
+            p.ssh
+                .as_ref()
+                .and_then(|t| t.local_port)
+                .or(p.ssh_link.as_ref().and_then(|l| l.local_port))
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub fn list_ssh_connections(app: AppHandle) -> Result<Vec<SshConnection>, String> {
     conn_store(&app)?.load()
@@ -205,6 +239,47 @@ mod tests {
                 local_port: None,
             }),
         }
+    }
+
+    #[test]
+    fn resolve_manual_tunnel() {
+        let mut p = profile("p1", "a", None);
+        p.ssh = Some(conn("x", "x").tunnel(Some(15000)));
+        let (t, account) = resolve_tunnel(&p, &[]).unwrap().unwrap();
+        assert_eq!(t.local_port, Some(15000));
+        assert_eq!(account, "p1:ssh");
+    }
+
+    #[test]
+    fn resolve_linked_tunnel_uses_profile_local_port() {
+        let mut p = profile("p1", "a", Some("c1"));
+        p.ssh_link.as_mut().unwrap().local_port = Some(15432);
+        let (t, account) = resolve_tunnel(&p, &[conn("c1", "bastion")])
+            .unwrap()
+            .unwrap();
+        assert_eq!(t.host, "bastion");
+        assert_eq!(t.local_port, Some(15432));
+        assert_eq!(account, "ssh-conn:c1");
+    }
+
+    #[test]
+    fn resolve_missing_connection_errors() {
+        let p = profile("p1", "a", Some("gone"));
+        assert!(resolve_tunnel(&p, &[conn("c1", "bastion")]).is_err());
+        assert_eq!(
+            resolve_tunnel(&profile("p2", "b", None), &[]).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn reserved_ports_include_linked() {
+        let mut manual = profile("p1", "a", None);
+        manual.ssh = Some(conn("x", "x").tunnel(Some(15000)));
+        let mut linked = profile("p2", "b", Some("c1"));
+        linked.ssh_link.as_mut().unwrap().local_port = Some(15001);
+        let auto = profile("p3", "c", Some("c1"));
+        assert_eq!(reserved_ports(&[manual, linked, auto]), [15000, 15001]);
     }
 
     #[test]
