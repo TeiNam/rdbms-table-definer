@@ -129,3 +129,36 @@ pub fn pg_options(config: &RunConfig) -> PgConnectOptions {
         None => options,
     }
 }
+
+/// 연결 오류에 덧붙일 해결 안내.
+///
+/// MySQL 8 의 `caching_sha2_password` 전체 인증(서버 재시작 직후 첫 접속 등)은 TLS 가 없으면
+/// 서버 RSA 공개키로 비밀번호를 암호화해야 한다. 이 CLI 는 평문 연결에서 공개키를 받는 동작
+/// (JDBC 의 `allowPublicKeyRetrieval=true`)을 일부러 켜지 않았으므로, 그때 TLS 를 쓰라고 안내한다.
+pub fn connection_hint(error_message: &str) -> Option<&'static str> {
+    error_message
+        .contains("RSA auth backend disabled")
+        .then_some(
+            "MySQL 8 의 caching_sha2_password 전체 인증은 TLS 없이 할 수 없습니다 \
+         (평문 연결에서 서버 공개키를 받는 방식은 보안상 쓰지 않습니다). \
+         --ssl-mode 를 prefer·require·verify-ca·verify-full 중 하나로 두고 서버에서 TLS 를 켜세요.",
+        )
+}
+
+#[cfg(test)]
+mod hint_tests {
+    use super::*;
+
+    #[test]
+    fn rsa_backend_error_gets_tls_hint() {
+        let msg = "error communicating with database: RSA auth backend disabled; enable feature `mysql-rsa` (or `rsa` if using sqlx-mysql directly) or use TLS.";
+        let hint = connection_hint(msg).unwrap();
+        assert!(hint.contains("--ssl-mode"), "{hint}");
+        assert!(hint.contains("caching_sha2_password"), "{hint}");
+    }
+
+    #[test]
+    fn other_errors_have_no_hint() {
+        assert_eq!(connection_hint("Access denied for user 'u'@'h'"), None);
+    }
+}

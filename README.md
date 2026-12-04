@@ -87,6 +87,8 @@ cargo build --release
 | `--help` | — | 도움말 |
 | `--version` | — | 버전 정보 |
 
+> MySQL 8 의 기본 인증(`caching_sha2_password`)은 서버 재시작 직후처럼 전체 인증이 필요할 때 TLS 없이 접속할 수 없습니다. JDBC 의 `allowPublicKeyRetrieval=true` 처럼 평문 연결에서 서버 공개키를 받는 방식은 보안상 지원하지 않습니다. `--ssl-mode disable` 로 이 오류가 나면 기본값 `prefer`(또는 `require` 이상)를 쓰고 서버의 TLS 를 켜세요.
+
 > 모든 플래그는 선택사항입니다. 지정하지 않은 항목은 실행 시 대화형 프롬프트로 입력받습니다. 비밀번호는 `ps`·셸 히스토리에 남지 않도록 CLI 플래그로 받지 않으며, 프롬프트 또는 `TD_EXPORT_PASSWORD` 환경변수로 입력받습니다 (환경변수가 있으면 프롬프트를 건너뜀, 빈 값도 그대로 사용).
 
 ### 실행 예시

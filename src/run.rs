@@ -240,11 +240,13 @@ pub async fn run() -> Result<()> {
 
     // DB 연결. `Arc`로 감싸서 병렬 메타데이터 수집 시 각 future가 공유할 수
     // 있도록 한다 (`buffered`는 future가 `'static`이어야 함).
-    let db = Arc::new(
-        DbClientEnum::connect(&config)
-            .await
-            .context("DB 연결 실패")?,
-    );
+    let db = Arc::new(DbClientEnum::connect(&config).await.map_err(|e| {
+        let err = anyhow::Error::from(e).context("DB 연결 실패");
+        match td_export::db::connect::connection_hint(&format!("{err:#}")) {
+            Some(hint) => err.context(hint),
+            None => err,
+        }
+    })?);
     tracing::info!("DB Connect Success");
 
     // 스키마 목록 조회
