@@ -18,15 +18,15 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
-  # 체크 잡: 포맷, 린트, 테스트, 커버리지를 MSRV(1.94)와 stable 매트릭스에서 수행
-  # MSRV 1.94: sqlx 0.9 가 rustc 1.94 를 요구
+  # 체크 잡: 포맷, 린트, 테스트, 커버리지를 MSRV(1.100)와 stable 매트릭스에서 수행
+  # MSRV 1.100: 최신 stable 기준 (sqlx 0.9 최소 요구는 1.94)
   check:
     name: Check (${{ matrix.rust }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        rust: ["1.94", "stable"]
+        rust: ["1.100", "stable"]
     steps:
       - name: Checkout source
         uses: actions/checkout@v4

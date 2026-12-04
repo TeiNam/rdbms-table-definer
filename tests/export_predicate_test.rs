@@ -80,6 +80,8 @@ fn make_run_config() -> RunConfig {
         database: None,
         tls: Default::default(),
         skip_definer: false,
+        source_label: None,
+        connect_timeout: None,
     }
 }
 

@@ -1,0 +1,17 @@
+{
+  "name": "td-export-desktop",
+  "version": "0.1.0",
+  "description": "td-export 데스크톱 GUI (Tauri)",
+  "scripts": {
+    "tauri": "tauri",
+    "prepare-sidecar": "node scripts/prepare-sidecar.mjs"
+  },
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@tauri-apps/cli": "^2.13.0"
+  },
+  "private": true
+}

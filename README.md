@@ -1,6 +1,6 @@
 # td-export
 
-![Rust](https://img.shields.io/badge/Rust-1.94+-orange.svg)
+![Rust](https://img.shields.io/badge/Rust-1.100+-orange.svg)
 ![MySQL](https://img.shields.io/badge/MySQL-5.7+-4479A1.svg)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-13--18-336791.svg)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI/CD-2088FF.svg)
@@ -53,7 +53,7 @@ MySQL 및 PostgreSQL 테이블 정의서를 Excel(.xlsx), Markdown(.md), SQL(.sq
 
 ### 소스에서 빌드
 
-사전 요구사항: Rust 1.94 이상 (stable).
+사전 요구사항: Rust 1.100 이상 (stable).
 
 ```bash
 cargo build --release
@@ -82,10 +82,16 @@ cargo build --release
 | `--ssl-ca` | — | 서버 인증서를 검증할 CA 인증서(PEM) — `verify-ca`/`verify-full`과 함께 사용 |
 | `--strict` | — | 경고(건너뛴 객체·조회 실패)가 하나라도 있으면 출력은 그대로 두고 종료 코드 1로 끝냄 (자동화용) |
 | `--skip-definer` | — | SQL 출력에서 MySQL 뷰·루틴의 `DEFINER=` 절을 뺌 — 다른 계정으로 실행할 때 (실행한 계정이 정의자가 됨) |
+| `--output-dir` | 현재 디렉터리 | 출력 파일을 쓸 디렉터리 (이미 있는 디렉터리여야 함) |
+| `--source-label` | — | 출력 파일 이름의 접속 라벨(`{endpoint}` 부분)을 이 값으로 지정 — SSH 터널처럼 실제 접속 주소가 원래 DB 주소와 다를 때 |
+| `--check-connection` | — | 접속해서 스키마 목록만 확인하고 끝냄 (`Connection OK: N schemas`, 파일 만들지 않음) |
+| `--connect-timeout` | 30 | 접속 대기 시간 제한(초) |
 | `--help` | — | 도움말 |
 | `--version` | — | 버전 정보 |
 
-> 모든 플래그는 선택사항입니다. 지정하지 않은 항목은 실행 시 대화형 프롬프트로 입력받습니다. 비밀번호는 보안상 CLI 플래그로 받지 않고 항상 프롬프트로만 입력받습니다.
+> MySQL 8 의 기본 인증(`caching_sha2_password`)은 서버 재시작 직후처럼 전체 인증이 필요할 때 TLS 없이 접속할 수 없습니다. JDBC 의 `allowPublicKeyRetrieval=true` 처럼 평문 연결에서 서버 공개키를 받는 방식은 보안상 지원하지 않습니다. `--ssl-mode disable` 로 이 오류가 나면 기본값 `prefer`(또는 `require` 이상)를 쓰고 서버의 TLS 를 켜세요.
+
+> 모든 플래그는 선택사항입니다. 지정하지 않은 항목은 실행 시 대화형 프롬프트로 입력받습니다. 비밀번호는 `ps`·셸 히스토리에 남지 않도록 CLI 플래그로 받지 않으며, 프롬프트 또는 `TD_EXPORT_PASSWORD` 환경변수로 입력받습니다 (환경변수가 있으면 프롬프트를 건너뜀, 빈 값도 그대로 사용).
 
 ### 실행 예시
 
@@ -105,6 +111,9 @@ cargo build --release
 # 서버 인증서 검증 (예: RDS CA 번들)
 ./td-export --endpoint mydb.xxxx.rds.amazonaws.com --ssl-mode verify-full --ssl-ca global-bundle.pem
 
+# 비밀번호를 환경변수로 넘기고 결과를 다른 폴더에 저장 (자동화용)
+TD_EXPORT_PASSWORD="$DB_PASSWORD" ./td-export --endpoint db.example.com --user admin --output-dir ./out
+
 # 상세 로그 활성화
 RUST_LOG=debug ./td-export
 ```
@@ -116,12 +125,85 @@ RUST_LOG=debug ./td-export
 3. **Endpoint**: DB 서버 호스트명 또는 IP (필수)
 4. **Port**: 포트 번호 (엔터 시 기본값 사용)
 5. **User**: DB 사용자명 (필수)
-6. **Password**: 비밀번호 (에코 없이 입력)
+6. **Password**: 비밀번호 (에코 없이 입력, `TD_EXPORT_PASSWORD`가 있으면 생략)
 7. **Database**: PostgreSQL 데이터베이스 이름 (PostgreSQL 전용)
 8. **DB**: 대상 스키마 목록 (쉼표 구분, 엔터 시 전체)
 9. **Exception Tables**: 제외할 테이블 패턴 (쉼표 구분, 와일드카드 `%`)
 
 숫자 대신 이름(`excel`, `postgres` 등) 입력도 그대로 지원합니다.
+
+## 데스크톱 앱 Table Definer (베타)
+
+CLI와 같은 입력을 폼으로 채워 실행하는 Tauri 데스크톱 앱입니다 (`desktop/`). 앱은 번들된 `td-export` CLI를 실행하고, 진행 로그를 화면에 실시간으로 보여줍니다.
+
+- **접속 목록 저장**: 접속 정보를 프로필로 저장합니다. 비밀번호는 OS 키체인(macOS 키체인, Windows 자격 증명 관리자, Linux Secret Service)에만 저장되고, 프로필 파일(`profiles.json`, 앱 설정 폴더)에는 남지 않습니다.
+- **일괄 생성**: 목록에서 체크한 프로필이나 전체를 한 번에 생성합니다. 프로필을 하나씩 차례로 실행하고, 한 프로필이 실패해도 나머지는 계속 진행합니다.
+- **결과 폴더**: 같은 서버를 가리키는 프로필끼리 파일을 덮어쓰지 않도록 `<저장 폴더>/<프로필 이름>/` 아래에 저장합니다. 저장 폴더는 마지막으로 고른 경로를 기억합니다. 앱을 켤 때 그 폴더가 없으면(지워졌거나 외장 디스크가 빠진 경우) 다운로드 폴더를 씁니다.
+- **환경·태그**: 프로필마다 환경(`prd` / `stg` / `dev`, 선택 안 하면 "미지정")과 자유 태그(shop, 정산 등)를 붙입니다.
+- **목록**: 한 줄에 이름, 기종, 엔드포인트, PORT, 태그를 보여줍니다. 기본 보기는 환경별 그룹(prd → stg → dev → 미지정)입니다. 그룹 체크박스로 환경 단위 선택을 하고, `전체` 보기로 바꿀 수 있습니다.
+- **실행 순서**: 선택 순서와 관계없이 prd → stg → dev → 미지정 순으로 실행합니다. 같은 환경 안에서는 목록 순서를 따릅니다.
+- **팝업**:
+  - 추가·편집 창은 바깥을 클릭해도 닫히지 않습니다. 입력하던 내용이 있으면 취소나 Esc를 눌렀을 때 한 번 확인합니다.
+  - 실행 로그 창은 생성할 때만 뜹니다. 실행 중에는 닫을 수 없고, 끝나도 자동으로 닫히지 않으므로 직접 "닫기"를 눌러야 합니다.
+- **테마**: OS의 다크/라이트 설정을 자동으로 따릅니다.
+- **SSH 터널(bastion)**: 편집 창에서 "SSH 터널 사용"을 켜면 실행 직전에 앱이 시스템 `ssh`(OpenSSH)로 로컬 포워딩을 열고, 끝나면 닫습니다.
+  - 터널을 쓰면 프로필의 Endpoint·Port는 **bastion에서 보이는 DB 주소**입니다.
+  - 인증: ssh-agent·`~/.ssh/config`(별칭·ProxyJump 포함), 키 파일, SSH 비밀번호. 비밀번호와 키 암호는 키체인에 저장하고, 실행할 때 `SSH_ASKPASS`로 ssh에 넘깁니다. 명령줄 인자에는 나타나지 않습니다.
+  - 로컬 포트: 기본은 실행할 때마다 비어 있는 포트를 자동으로 할당해 세션끼리 겹치지 않습니다. 고정 포트를 지정할 수도 있습니다. 포워딩은 항상 `127.0.0.1`에만 열립니다.
+    - 할당하기 전에 그 포트를 이미 쓰는지 확인합니다. `127.0.0.1`·`0.0.0.0`·`::1`·`::`에 모두 bind해 보고, `127.0.0.1`·`::1`로 접속도 해 봅니다.
+    - 쓰고 있는 포트, 그리고 다른 프로필이 고정 포트로 지정해 둔 포트는 자동 할당에서 뺍니다.
+    - 고정 포트도 같은 방법으로 확인하고, 이미 쓰고 있으면 실행하지 않습니다.
+  - 호스트 키: 처음 보는 서버는 자동으로 신뢰해 `known_hosts`에 추가하고(`StrictHostKeyChecking=accept-new`), 이후 키가 바뀌면 거부합니다.
+  - 터널에서는 SSL 모드 `verify-full`을 쓸 수 없습니다. CLI가 127.0.0.1로 접속하므로 인증서 호스트 이름이 맞지 않습니다. 대신 `verify-ca`를 쓰세요.
+  - 결과 파일 이름은 `--source-label`로 원래 DB 주소를 넘기므로, 직접 접속했을 때와 같습니다.
+  - macOS에서 Docker sshd·MySQL로 확인했습니다. Windows 내장 OpenSSH의 `SSH_ASKPASS` 동작은 확인하지 못했습니다.
+
+- **메뉴와 About**
+  - macOS 앱 메뉴: `Table Definer 정보 / 설정… (⌘,) / SSH 접속 관리… / 종료` 등
+  - Windows·Linux: `파일 > 설정… / SSH 접속 관리…`, `도움말 > Table Definer 정보`
+  - "Table Definer 정보"는 앱 안의 정보 창을 엽니다. 아이콘, 버전(CLI와 같은 번호), 홈페이지(rastalion.dev)·GitHub 링크가 있고, 같은 정보가 화면 하단 푸터에도 작게 나옵니다. 링크 주소는 앱에 고정되어 있습니다.
+- **설정**
+  - 언어: 한국어 / English. 처음 실행할 때는 OS 언어를 따릅니다. 바꾸면 화면, 메뉴, 앱 오류 문구가 바로 바뀝니다. CLI 로그 줄은 번역하지 않습니다.
+  - 업데이트 확인: GitHub 최신 릴리즈와 앱 버전을 비교하고, 새 버전이 있으면 릴리즈 페이지를 브라우저로 엽니다.
+  - 시작할 때 자동 확인은 기본으로 켜져 있습니다. 새 버전이 있을 때만 상단에 표시가 뜹니다.
+  - 바깥으로 나가는 요청은 GitHub API 하나이며, 개인 정보는 보내지 않습니다.
+  - 지금 릴리즈에는 CLI 압축 파일만 올라가고, 데스크톱 설치 파일은 아직 없습니다.
+- **SSH 접속 관리**
+  - 같은 bastion을 여러 DB가 쓰면, bastion 정보를 메뉴의 "SSH 접속 관리…"에 한 번만 저장해 두세요.
+  - 프로필의 SSH 영역에서 "저장된 접속"을 고르면 그 접속을 **가리킵니다(참조)**. 접속 정보나 비밀번호를 바꾸면 그 접속을 쓰는 모든 프로필에 바로 반영됩니다.
+  - 로컬 포트(자동·고정)는 프로필마다 따로 정합니다.
+  - 프로필이 쓰고 있는 접속은 삭제할 수 없습니다.
+  - 직접 입력한 SSH 값은 "새 SSH 접속으로 저장"으로 목록에 올릴 수 있습니다.
+  - 접속 정보는 앱 설정 폴더의 `ssh_connections.json`에, 비밀번호와 키 암호는 키체인(`ssh-conn:<id>`)에 저장합니다.
+
+### 실행·빌드
+
+사전 요구사항:
+
+- Rust stable
+- Node.js 22 이상
+- Linux만 해당: [Tauri 사전 요구 패키지](https://v2.tauri.app/start/prerequisites/)(webkit2gtk 4.1 등)와 Secret Service 구현(gnome-keyring, KWallet 등)
+
+```bash
+cd desktop
+npm ci
+npm run tauri dev     # 개발 실행 (루트 CLI 를 릴리즈 빌드해 사이드카로 복사)
+npm run tauri build   # 설치 파일 생성
+```
+
+### 검증 범위와 주의
+
+- SSH 터널 종단 테스트는 `desktop/src-tauri/src/tunnel.rs`의 `tunnel_e2e_against_env`를 보세요. `TD_E2E_*` 환경변수(sshd 포트·사용자·비밀번호·키, DB 호스트·비밀번호, askpass로 쓸 앱 실행 파일, CLI 경로, 임시 known_hosts)를 주고 `cargo test --lib -- --ignored tunnel_e2e`로 실행합니다. 사용자 `~/.ssh/known_hosts`와 config는 건드리지 않습니다.
+
+- macOS에서 확인한 범위:
+  - 앱 빌드와 실행, 실제 키체인 저장·조회·삭제
+  - Docker MySQL 8.4·PostgreSQL 18에 앱과 같은 인자로 CLI를 실행
+  - 화면 흐름(Tauri API 목업 브라우저)
+- 실제 앱 창에서 프로필을 만들고 일괄 생성하는 클릭 흐름은 아직 자동 검증하지 않았습니다.
+- Windows와 Linux는 CI에서 빌드와 단위 테스트까지만 확인합니다.
+- 각 OS의 키체인이 동작하는지는 `cd desktop/src-tauri && cargo test -- --ignored keychain`으로 확인할 수 있습니다.
+- macOS에서 서명하지 않은 개발 빌드는 다시 빌드할 때마다 키체인 접근 허용 창이 다시 뜰 수 있습니다.
+- 접속할 수 없는 호스트는 연결 재시도 때문에 실패로 끝나기까지 약 30초가 걸립니다.
 
 ## 출력 파일 형식
 
@@ -219,17 +301,17 @@ cargo test --all-features                               # 3. 전체 테스트
 cargo audit                                             # 4. 보안 감사
 ```
 
-- **의존성 업데이트 시**: `cargo update` 후 반드시 `cargo build`로 MSRV(1.94) 호환을 확인한다. 새 버전이 더 높은 Rust를 요구하면(예: edition 2024를 요구하는 transitive crate) CI MSRV 잡이 깨진다.
+- **의존성 업데이트 시**: `cargo update` 후 반드시 `cargo build`로 MSRV(1.100) 호환을 확인한다. 새 버전이 더 높은 Rust를 요구하면(예: edition 2024를 요구하는 transitive crate) CI MSRV 잡이 깨진다.
 - **edition/MSRV 변경 시**: `Cargo.toml`, `.github/workflows/ci.yml` 매트릭스, 이 README의 표기를 함께 갱신한다.
 - **Cargo.lock 버전 포맷**: 로컬 cargo가 lock을 v4로 다시 쓸 수 있다. CI MSRV가 그 포맷을 읽을 수 있어야 한다(lock v4 → Cargo 1.78+).
 
 ### MSRV
 
-**Minimum Supported Rust Version**: 1.94 (Rust edition 2024, sqlx 0.9 요구사항)
+**Minimum Supported Rust Version**: 1.100 (Rust edition 2024, 최신 stable 기준)
 
 ### CI/CD
 
-- **CI**: `cargo fmt` / `clippy` / `test` / `cargo-llvm-cov` (65% 라인 커버리지 게이트, DB 접속 필요 파일 제외) / `cargo audit` — Rust 1.94와 stable 매트릭스
+- **CI**: `cargo fmt` / `clippy` / `test` / `cargo-llvm-cov` (65% 라인 커버리지 게이트, DB 접속 필요 파일 제외) / `cargo audit` — Rust 1.100과 stable 매트릭스
 - **Release**: `main` 브랜치에 push 시 자동으로 patch 버전 bump + 4개 플랫폼(linux/macos×2/windows) 바이너리 빌드 + GitHub Release 생성
 
 ## 원본(Go)과의 주요 차이점

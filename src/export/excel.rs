@@ -93,7 +93,7 @@ impl Exporter for ExcelExporter {
     }
 }
 
-/// Excel 시트 이름 최대 길이
+/// Excel 시트 이름 최대 길이 — UTF-16 단위로 센다 (이모지 등 보조 평면 문자는 2)
 const MAX_SHEET_NAME_CHARS: usize = 31;
 
 /// 스키마명 목록을 Excel 시트 이름 규칙에 맞게 바꾼다 (입력 순서 유지).
@@ -121,15 +121,18 @@ fn sheet_names(schemas: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// 금지 문자를 `_`로 바꾸고 `max_chars`로 자른 뒤 앞뒤 `'`를 `_`로 바꾼다.
-fn sanitize_sheet_name(name: &str, max_chars: usize) -> String {
+/// 금지 문자를 `_`로 바꾸고 UTF-16 `max_units`로 자른 뒤 앞뒤 `'`를 `_`로 바꾼다.
+fn sanitize_sheet_name(name: &str, max_units: usize) -> String {
     let mut chars: Vec<char> = name
         .chars()
         .map(|c| match c {
             '*' | '?' | ':' | '[' | ']' | '\\' | '/' => '_',
             c => c,
         })
-        .take(max_chars)
+        .scan(0, |used, c| {
+            *used += c.len_utf16();
+            (*used <= max_units).then_some(c)
+        })
         .collect();
     if chars.is_empty() {
         chars.push('_');

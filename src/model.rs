@@ -164,6 +164,10 @@ pub struct RunConfig {
     pub tls: TlsOptions,
     /// SQL 출력에서 MySQL 뷰·루틴의 `DEFINER=` 절을 뺀다 (다른 계정으로 실행할 때)
     pub skip_definer: bool,
+    /// 출력 파일 이름의 접속 라벨 (`--source-label`). 없으면 endpoint·port·database 로 만든다
+    pub source_label: Option<String>,
+    /// 커넥션 풀 획득 시간 제한 (`--connect-timeout`). 없으면 sqlx 기본값(30초)
+    pub connect_timeout: Option<std::time::Duration>,
 }
 
 /// Debug 구현. password 필드는 `Password` 타입 자체의 `Debug`가

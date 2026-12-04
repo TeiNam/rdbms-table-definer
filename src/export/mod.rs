@@ -119,6 +119,14 @@ fn fit_filename(stem: &str, ext: &str) -> String {
 /// PostgreSQL 일 때만 붙어 기본 포트 사용 시 파일명은 `{endpoint}` 그대로다.
 /// database 앞은 `@` 라서 숫자 이름의 database(`h@5433`)와 포트(`h_5433`)가 겹치지 않는다.
 pub fn source_label(config: &RunConfig) -> String {
+    if let Some(label) = config
+        .source_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+    {
+        return label.to_string();
+    }
     let mut label = config.endpoint.clone();
     if config.port != config.db_type.default_port() {
         label.push_str(&format!("_{}", config.port));
@@ -216,6 +224,38 @@ pub use sql::apply_sql_terminator;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn config_with_label(label: Option<&str>) -> RunConfig {
+        RunConfig {
+            endpoint: "h".to_string(),
+            port: 3306,
+            user: "u".to_string(),
+            password: crate::secret::Password::new(String::new()),
+            target_db: None,
+            except_tables: None,
+            output_format: crate::model::OutputFormat::Markdown,
+            db_type: crate::model::DbType::MySql,
+            database: None,
+            tls: Default::default(),
+            skip_definer: false,
+            source_label: label.map(String::from),
+            connect_timeout: None,
+        }
+    }
+
+    #[test]
+    fn source_label_override_wins() {
+        assert_eq!(
+            source_label(&config_with_label(Some(" db.internal@app "))),
+            "db.internal@app"
+        );
+    }
+
+    #[test]
+    fn source_label_blank_override_ignored() {
+        assert_eq!(source_label(&config_with_label(Some("  "))), "h");
+        assert_eq!(source_label(&config_with_label(None)), "h");
+    }
 
     /// 이름이 달라도 같은 파일(여기선 하드 링크 — macOS 의 유니코드 정규화 충돌과 같은 상황)이면
     /// 한 파일에 두 스키마가 섞이지 않게 `~N` 이름으로 연다.

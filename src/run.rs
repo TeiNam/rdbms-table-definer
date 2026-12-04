@@ -26,7 +26,10 @@ const METADATA_CONCURRENCY: usize = 4;
 /// Table Definition Export - MySQL/PostgreSQL 테이블 정의서 내보내기 도구
 ///
 /// 모든 플래그는 선택사항입니다. 지정되지 않은 값은 실행 시 대화형으로 입력받습니다.
-/// 비밀번호는 보안상 항상 프롬프트로만 입력받으며 CLI 플래그로 받지 않습니다.
+/// 비밀번호는 보안상 CLI 플래그로 받지 않습니다. 프롬프트 또는 `TD_EXPORT_PASSWORD` 환경변수로 입력합니다.
+/// `--connect-timeout` 상한(1시간) — 너무 큰 값은 sqlx 안에서 시각 계산 overflow 로 패닉한다
+const MAX_CONNECT_TIMEOUT_SECS: u64 = 3600;
+
 #[derive(Parser)]
 #[command(
     name = "td-export",
@@ -77,6 +80,23 @@ struct Cli {
     #[arg(long = "ssl-ca", value_name = "FILE")]
     ssl_ca: Option<std::path::PathBuf>,
 
+    /// 출력 파일을 쓸 디렉터리 (미지정 시 현재 디렉터리). 이미 있는 디렉터리여야 한다
+    #[arg(long = "output-dir", value_name = "DIR")]
+    output_dir: Option<std::path::PathBuf>,
+
+    /// 출력 파일 이름의 접속 라벨(`{endpoint}` 부분)을 이 값으로 바꾼다 — SSH 터널처럼 실제 접속
+    /// 주소(127.0.0.1:임의포트)와 원래 DB 주소가 다를 때 파일 이름을 유지하려는 용도
+    #[arg(long = "source-label", value_name = "TEXT")]
+    source_label: Option<String>,
+
+    /// 접속해서 스키마 목록만 확인하고 끝낸다 (파일을 만들지 않음) — 성공하면 `Connection OK: N schemas`
+    #[arg(long = "check-connection")]
+    check_connection: bool,
+
+    /// 접속 대기 시간 제한(초). 미지정 시 30초
+    #[arg(long = "connect-timeout", value_name = "SECS", value_parser = clap::value_parser!(u64).range(1..=MAX_CONNECT_TIMEOUT_SECS))]
+    connect_timeout: Option<u64>,
+
     /// 경고(건너뛴 객체·조회 실패)가 하나라도 있으면 출력 파일은 그대로 두고 실패(종료 코드 1)로
     /// 끝낸다 — 불완전한 출력을 성공으로 넘기면 안 되는 자동화용
     #[arg(long)]
@@ -94,6 +114,14 @@ impl Cli {
     /// `output`과 `db_type`은 `clap::ValueEnum`을 통해 이미 타입 수준에서
     /// 검증되었으므로 추가 파싱이 필요 없다.
     fn into_overrides(self) -> Result<CliOverrides> {
+        // --output-dir 로 작업 디렉터리를 바꾸기 전에, 상대 경로 CA 파일을 원래 위치 기준으로 고정한다
+        let ssl_ca = self
+            .ssl_ca
+            .map(|p| {
+                std::path::absolute(&p)
+                    .with_context(|| format!("--ssl-ca 경로 해석 실패: {}", p.display()))
+            })
+            .transpose()?;
         Ok(CliOverrides {
             output_format: self.output,
             db_type: self.db_type,
@@ -103,8 +131,10 @@ impl Cli {
             database: self.database,
             target_db: self.target_db,
             except_tables: self.except_tables,
-            tls: TlsOptions::new(self.ssl_mode, self.ssl_ca)?,
+            tls: TlsOptions::new(self.ssl_mode, ssl_ca)?,
             skip_definer: self.skip_definer,
+            source_label: self.source_label,
+            connect_timeout: self.connect_timeout.map(std::time::Duration::from_secs),
         })
     }
 }
@@ -207,7 +237,14 @@ pub async fn run() -> Result<()> {
 
     // CLI 오버라이드 변환 (clap ValueEnum이 입력값을 이미 검증)
     let strict = cli.strict;
+    let check_connection = cli.check_connection;
+    let output_dir = cli.output_dir.clone();
     let overrides = cli.into_overrides()?;
+
+    // 비밀번호 등을 묻기 전에 출력 위치부터 검증해 바로 실패시킨다
+    if let Some(dir) = &output_dir {
+        apply_output_dir(dir)?;
+    }
 
     // 대화식 설정 수집 (CLI 오버라이드가 있는 필드는 프롬프트 생략)
     let config = config::load_config(overrides).context("설정 로드 실패")?;
@@ -216,11 +253,13 @@ pub async fn run() -> Result<()> {
 
     // DB 연결. `Arc`로 감싸서 병렬 메타데이터 수집 시 각 future가 공유할 수
     // 있도록 한다 (`buffered`는 future가 `'static`이어야 함).
-    let db = Arc::new(
-        DbClientEnum::connect(&config)
-            .await
-            .context("DB 연결 실패")?,
-    );
+    let db = Arc::new(DbClientEnum::connect(&config).await.map_err(|e| {
+        let err = anyhow::Error::from(e).context("DB 연결 실패");
+        match td_export::db::connect::connection_hint(&format!("{err:#}")) {
+            Some(hint) => err.context(hint),
+            None => err,
+        }
+    })?);
     tracing::info!("DB Connect Success");
 
     // 스키마 목록 조회
@@ -228,6 +267,12 @@ pub async fn run() -> Result<()> {
         .get_schemas(&config)
         .await
         .context("스키마 목록 조회 실패")?;
+
+    if check_connection {
+        // 접속 검사만 — 파일을 만들지 않고 끝낸다 (데스크톱 앱이 이 줄을 읽는다)
+        tracing::info!("Connection OK: {} schemas", catalog.len());
+        return Ok(());
+    }
 
     if catalog.is_empty() {
         // 스키마가 비어있는 경우는 실패 경로: 기존 동작 유지 (exit 1 -> Err 반환)
@@ -306,6 +351,18 @@ pub async fn run() -> Result<()> {
     Ok(())
 }
 
+/// 작업 디렉터리를 출력 디렉터리로 바꾼다 — Exporter 가 상대 경로로 파일을 쓰므로 이것만으로 출력 위치가 바뀐다.
+fn apply_output_dir(dir: &std::path::Path) -> Result<()> {
+    if !dir.is_dir() {
+        anyhow::bail!(
+            "출력 디렉터리가 없거나 디렉터리가 아닙니다: {}",
+            dir.display()
+        );
+    }
+    std::env::set_current_dir(dir)
+        .with_context(|| format!("출력 디렉터리로 이동 실패: {}", dir.display()))
+}
+
 /// 바이트 수를 사람이 읽기 좋은 단위로 (B / KiB / MiB).
 fn fmt_bytes(bytes: usize) -> String {
     const KIB: f64 = 1024.0;
@@ -317,5 +374,43 @@ fn fmt_bytes(bytes: usize) -> String {
         format!("{:.1}KiB", b / KIB)
     } else {
         format!("{bytes}B")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssl_ca_relative_path_becomes_absolute() {
+        let cli =
+            Cli::try_parse_from(["td-export", "--ssl-mode", "verify-ca", "--ssl-ca", "ca.pem"])
+                .unwrap();
+        let ca = cli.into_overrides().unwrap().tls.ca.unwrap();
+        assert!(ca.is_absolute());
+        assert_eq!(ca, std::env::current_dir().unwrap().join("ca.pem"));
+    }
+
+    #[test]
+    fn connect_timeout_rejects_huge_values() {
+        // 너무 큰 값은 sqlx 안에서 Instant 덧셈 overflow 패닉을 낸다 — 인자 단계에서 거절
+        let huge = Cli::try_parse_from(["td-export", "--connect-timeout", "99999999999"]);
+        assert!(huge.is_err());
+        assert!(Cli::try_parse_from(["td-export", "--connect-timeout", "3600"]).is_ok());
+    }
+
+    #[test]
+    fn connect_timeout_flag_parses() {
+        let cli =
+            Cli::try_parse_from(["td-export", "--check-connection", "--connect-timeout", "10"])
+                .unwrap();
+        assert!(cli.check_connection);
+        assert_eq!(cli.connect_timeout, Some(10));
+    }
+
+    #[test]
+    fn output_dir_flag_parses() {
+        let cli = Cli::try_parse_from(["td-export", "--output-dir", "/tmp/x"]).unwrap();
+        assert_eq!(cli.output_dir, Some(std::path::PathBuf::from("/tmp/x")));
     }
 }
