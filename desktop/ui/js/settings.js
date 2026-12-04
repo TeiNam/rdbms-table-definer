@@ -73,7 +73,8 @@ function showBadge(info) {
 }
 
 function openRelease(info) {
-  if (info?.url) invoke("open_release_page", { url: info.url }).catch((err) => showResult({ kind: "error", err }));
+  // 주소가 아니라 태그만 넘긴다 — 앱(Rust)이 이 저장소의 릴리즈 주소를 만든다
+  if (info?.latest) invoke("open_release_page", { tag: info.latest }).catch((err) => showResult({ kind: "error", err }));
 }
 
 export function openSettings() {

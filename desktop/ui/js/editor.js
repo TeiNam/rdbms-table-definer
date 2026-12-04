@@ -155,6 +155,8 @@ async function saveAsConnection() {
     const conn = await invoke("save_ssh_connection", {
       connection: { id: "", name, host: manual.host, port: manual.port, user: manual.user, auth: manual.auth, keyFile: manual.keyFile },
       password: secret ? { kind: "set", value: secret } : { kind: "keep" },
+      // 저장된 프로필이면 비밀번호 칸이 비어 있어도 그 프로필의 SSH 비밀값을 새 접속으로 옮긴다
+      fromProfile: ed.editingId,
     });
     $("f-ssh-secret").value = "";
     onConnectionsChanged(await invoke("list_ssh_connections"));
@@ -499,6 +501,13 @@ export function initEditor(changed, connectionsChanged) {
   for (const r of form.querySelectorAll('input[name="sshMode"]')) r.addEventListener("change", syncSshFields);
   $("btn-ssh-saveas").addEventListener("click", saveAsConnection);
   $("btn-ssh-saveas-ok").addEventListener("click", saveAsConnection);
+  // 이름 칸의 Enter 가 프로필 폼 전체를 제출하지 않게 — 접속 저장으로 처리한다
+  $("f-ssh-saveas-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      saveAsConnection();
+    }
+  });
   form.addEventListener("submit", save);
   box.addEventListener("cancel", (e) => {
     e.preventDefault(); // Esc 는 "취소" 버튼과 같게 — 변경이 있으면 확인

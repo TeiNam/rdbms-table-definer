@@ -54,9 +54,21 @@ pub fn parse_release(json: &str) -> Result<(String, String), String> {
     Ok((r.tag_name, r.html_url))
 }
 
-/// 브라우저로 열어도 되는 주소 — 이 저장소의 하위 경로만
+/// 브라우저로 열어도 되는 주소 — 이 저장소의 하위 경로만. `..`·퍼센트 인코딩·역슬래시·공백은
+/// 브라우저가 정규화하면서 다른 저장소로 바뀔 수 있어 모두 거절한다
 pub fn is_allowed_url(url: &str) -> bool {
     url.starts_with(&format!("{REPO_URL}/"))
+        && !url.contains("..")
+        && !url.contains('%')
+        && !url.contains('\\')
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// 릴리즈 태그 → 이 저장소의 릴리즈 페이지 주소 (화면은 주소 대신 태그만 넘긴다)
+pub fn release_url_for_tag(tag: &str) -> Result<String, String> {
+    let tag = tag.trim();
+    parse_version(tag).ok_or_else(|| tr("릴리즈 태그 형식이 아닙니다", "Not a release tag"))?;
+    Ok(format!("{REPO_URL}/releases/tag/{tag}"))
 }
 
 pub(crate) fn fetch_latest() -> Result<(String, String), String> {
@@ -95,7 +107,8 @@ pub async fn check_update() -> Result<UpdateInfo, String> {
 }
 
 #[tauri::command]
-pub fn open_release_page(app: AppHandle, url: String) -> Result<(), String> {
+pub fn open_release_page(app: AppHandle, tag: String) -> Result<(), String> {
+    let url = release_url_for_tag(&tag)?;
     if !is_allowed_url(&url) {
         return Err(tr(
             "허용되지 않은 주소입니다",
@@ -163,6 +176,31 @@ mod tests {
             "https://github.com/TeiNam/table-define-exporter.evil.com/"
         ));
         assert!(!is_allowed_url("javascript:alert(1)"));
+    }
+
+    #[test]
+    fn release_url_for_tag_builds_repo_url() {
+        assert_eq!(
+            release_url_for_tag("v0.1.60").unwrap(),
+            "https://github.com/TeiNam/table-define-exporter/releases/tag/v0.1.60"
+        );
+        // 태그 형식이 아니면 거절 — 경로 조작(..)·인코딩으로 다른 저장소가 열리지 않게
+        assert!(release_url_for_tag("../../attacker/repo").is_err());
+        assert!(release_url_for_tag("v0.1.60/../../x").is_err());
+        assert!(release_url_for_tag("%2e%2e").is_err());
+    }
+
+    #[test]
+    fn is_allowed_url_rejects_dot_segments() {
+        assert!(!is_allowed_url(
+            "https://github.com/TeiNam/table-define-exporter/../../attacker/repo"
+        ));
+        assert!(!is_allowed_url(
+            "https://github.com/TeiNam/table-define-exporter/%2e%2e/x"
+        ));
+        assert!(!is_allowed_url(
+            "https://github.com/TeiNam/table-define-exporter/releases\\..\\x"
+        ));
     }
 
     /// 실제 GitHub API 호출 — 기본 실행에서 제외 (`cargo test -- --ignored live_release`)

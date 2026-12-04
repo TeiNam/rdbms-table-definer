@@ -150,6 +150,21 @@ pub fn reserved_ports(profiles: &[Profile]) -> Vec<u16> {
         .collect()
 }
 
+/// 저장된 프로필을 접속으로 올릴 때 — 비밀번호 칸이 비어 있으면(Keep) 그 프로필의 SSH 비밀값을 옮겨 온다.
+/// 그러지 않으면 프로필 저장 때 `<프로필 id>:ssh` 가 지워져 비밀번호가 사라진다
+pub(crate) fn conn_secret_update(
+    update: PasswordUpdate,
+    from_profile: Option<&str>,
+    get: impl Fn(&str) -> Result<Option<String>, String>,
+) -> Result<PasswordUpdate, String> {
+    match (update, from_profile) {
+        (PasswordUpdate::Keep, Some(pid)) => Ok(get(&secrets::ssh_account(pid))?
+            .map(PasswordUpdate::Set)
+            .unwrap_or(PasswordUpdate::Keep)),
+        (update, _) => Ok(update),
+    }
+}
+
 #[tauri::command]
 pub fn list_ssh_connections(app: AppHandle) -> Result<Vec<SshConnection>, String> {
     conn_store(&app)?.load()
@@ -160,7 +175,10 @@ pub fn save_ssh_connection(
     app: AppHandle,
     connection: SshConnection,
     password: PasswordUpdate,
+    // "새 SSH 접속으로 저장" 을 누른 프로필 (이미 저장된 프로필일 때만)
+    from_profile: Option<String>,
 ) -> Result<SshConnection, String> {
+    let password = conn_secret_update(password, from_profile.as_deref(), secrets::get_password)?;
     let store = conn_store(&app)?;
     let conns = store.load()?;
     let conn = if connection.id.trim().is_empty() {
@@ -280,6 +298,30 @@ mod tests {
         linked.ssh_link.as_mut().unwrap().local_port = Some(15001);
         let auto = profile("p3", "c", Some("c1"));
         assert_eq!(reserved_ports(&[manual, linked, auto]), [15000, 15001]);
+    }
+
+    #[test]
+    fn save_as_copies_profile_secret_when_kept() {
+        // 저장된 프로필을 접속으로 올릴 때 비밀번호 칸이 비어 있으면(Keep) 프로필의 SSH 비밀값을 옮긴다
+        let get = |account: &str| -> Result<Option<String>, String> {
+            Ok((account == "p1:ssh").then(|| "stored".to_string()))
+        };
+        assert_eq!(
+            conn_secret_update(PasswordUpdate::Keep, Some("p1"), get).unwrap(),
+            PasswordUpdate::Set("stored".into())
+        );
+        assert_eq!(
+            conn_secret_update(PasswordUpdate::Keep, None, get).unwrap(),
+            PasswordUpdate::Keep
+        );
+        assert_eq!(
+            conn_secret_update(PasswordUpdate::Set("typed".into()), Some("p1"), get).unwrap(),
+            PasswordUpdate::Set("typed".into())
+        );
+        assert_eq!(
+            conn_secret_update(PasswordUpdate::Keep, Some("none"), get).unwrap(),
+            PasswordUpdate::Keep
+        );
     }
 
     #[test]

@@ -22,6 +22,19 @@ pub struct MenuLabels {
     pub window: String,
     pub file: String,
     pub help: String,
+    pub undo: String,
+    pub redo: String,
+    pub cut: String,
+    pub copy: String,
+    pub paste: String,
+    pub select_all: String,
+    pub services: String,
+    pub hide: String,
+    pub hide_others: String,
+    pub show_all: String,
+    pub quit: String,
+    pub minimize: String,
+    pub zoom: String,
 }
 
 pub fn menu_labels() -> MenuLabels {
@@ -33,6 +46,19 @@ pub fn menu_labels() -> MenuLabels {
         window: tr("윈도우", "Window"),
         file: tr("파일", "File"),
         help: tr("도움말", "Help"),
+        undo: tr("실행 취소", "Undo"),
+        redo: tr("다시 실행", "Redo"),
+        cut: tr("오려두기", "Cut"),
+        copy: tr("복사하기", "Copy"),
+        paste: tr("붙여넣기", "Paste"),
+        select_all: tr("전체 선택", "Select All"),
+        services: tr("서비스", "Services"),
+        hide: tr("Table Definer 가리기", "Hide Table Definer"),
+        hide_others: tr("기타 가리기", "Hide Others"),
+        show_all: tr("모두 보기", "Show All"),
+        quit: tr("Table Definer 종료", "Quit Table Definer"),
+        minimize: tr("최소화", "Minimize"),
+        zoom: tr("확대/축소", "Zoom"),
     }
 }
 
@@ -59,13 +85,13 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .build(app)?;
     let ssh = MenuItemBuilder::with_id(MENU_SSH, &labels.ssh).build(app)?;
     let edit = SubmenuBuilder::new(app, &labels.edit)
-        .undo()
-        .redo()
+        .undo_with_text(&labels.undo)
+        .redo_with_text(&labels.redo)
         .separator()
-        .cut()
-        .copy()
-        .paste()
-        .select_all()
+        .cut_with_text(&labels.cut)
+        .copy_with_text(&labels.copy)
+        .paste_with_text(&labels.paste)
+        .select_all_with_text(&labels.select_all)
         .build()?;
 
     #[cfg(target_os = "macos")]
@@ -76,17 +102,17 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             .item(&settings)
             .item(&ssh)
             .separator()
-            .services()
+            .services_with_text(&labels.services)
             .separator()
-            .hide()
-            .hide_others()
-            .show_all()
+            .hide_with_text(&labels.hide)
+            .hide_others_with_text(&labels.hide_others)
+            .show_all_with_text(&labels.show_all)
             .separator()
-            .quit()
+            .quit_with_text(&labels.quit)
             .build()?;
         let window = SubmenuBuilder::new(app, &labels.window)
-            .minimize()
-            .maximize()
+            .minimize_with_text(&labels.minimize)
+            .maximize_with_text(&labels.zoom)
             .build()?;
         MenuBuilder::new(app)
             .items(&[&app_menu, &edit, &window])
@@ -98,7 +124,7 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             .item(&settings)
             .item(&ssh)
             .separator()
-            .quit()
+            .quit_with_text(&labels.quit)
             .build()?;
         let help = SubmenuBuilder::new(app, &labels.help)
             .about_with_text(&labels.about, Some(about))
@@ -127,6 +153,18 @@ mod tests {
         assert_eq!(m.credits.as_deref(), Some(REPO_URL));
         assert_eq!(m.website.as_deref(), Some(REPO_URL));
         assert_eq!(m.copyright.as_deref(), Some("© 2026 teinam · MIT"));
+    }
+
+    #[test]
+    fn system_menu_items_are_translated() {
+        let ko = menu_labels();
+        assert_eq!(ko.undo, "실행 취소");
+        assert_eq!(ko.quit, "Table Definer 종료");
+        set_lang(Lang::En);
+        let en = menu_labels();
+        set_lang(Lang::Ko);
+        assert_eq!(en.copy, "Copy");
+        assert_eq!(en.hide, "Hide Table Definer");
     }
 
     #[test]

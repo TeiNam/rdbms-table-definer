@@ -190,6 +190,7 @@ async function save() {
     await invoke("save_ssh_connection", {
       connection: readForm(),
       password: secret ? { kind: "set", value: secret } : { kind: "keep" },
+      fromProfile: null,
     });
     $("s-secret").value = ""; // 비밀값은 화면에 남기지 않는다
     await reloadConnections();
