@@ -1,0 +1,240 @@
+# td-export 데스크톱 GUI (Tauri) 설계
+
+## 의도
+
+지금 td-export는 CLI 플래그와 대화형 프롬프트로만 쓸 수 있다. CLI는 그대로 두고, 같은 입력값을
+폼에 채워 실행하는 데스크톱 앱을 Tauri로 추가한다. 자주 쓰는 DB 접속 정보를 목록으로 저장해 두고,
+선택한 DB나 전체 DB의 정의서를 한 번에 생성할 수 있게 한다. CLI에서 보이던 진행 로그는 앱에서도
+실시간으로 보여야 한다.
+
+## 목표 / 비목표 / 실패 기준
+
+- **목표**
+  - CLI에 `--output-dir` 플래그와 `TD_EXPORT_PASSWORD` 환경변수를 추가한다. 둘 다 CLI만으로도 쓸 수 있다.
+  - 앱은 접속 프로필을 저장·수정·삭제할 수 있다. 비밀번호는 OS 키체인에 저장한다.
+  - 프로필 목록에서 체크한 항목이나 전체를 골라 한 번에 정의서를 생성한다. 실행 중에는 진행 로그를 보여준다.
+- **비목표 (이번 범위에서 제외)**
+  - 실행 취소 버튼
+  - 결과 폴더 열기
+  - 프로필 가져오기·내보내기
+  - 데스크톱 앱 릴리즈 CI와 코드 서명
+  - CLI 출력 형식 변경
+  - 다크/라이트 전환 (다크 고정)
+- **실패 기준**
+  - 기존 CLI 동작(플래그, 프롬프트, 출력 바이트)이 바뀌는 경우
+  - 비밀번호가 명령줄 인자, 로그, 에러 메시지, 프로필 JSON 파일에 남는 경우
+  - 앱이 입력 대기 상태로 멈추는 경우
+  - 일괄 실행에서 한 항목이 실패했을 때 나머지가 중단되는 경우
+
+## 접근 방식 (검토한 것)
+
+| 방식 | 내용 | 트레이드오프 |
+|---|---|---|
+| **A. 사이드카 (채택)** | 앱이 번들한 `td-export` 바이너리를 인자와 환경변수로 실행하고 stdout/stderr를 받아 표시한다 | 로직이 CLI 한 곳에만 있고 변경이 가장 작다. 대신 플랫폼별 바이너리를 번들해야 하고 진행 상황을 텍스트로만 받는다 |
+| B. 라이브러리 직접 호출 | `run.rs`와 `WARNINGS`를 lib로 옮기고 앱이 직접 호출한다 | 번들이 단순하고 이벤트를 구조화할 수 있다. 대신 리팩터링 범위가 크다 (전역 경고 카운터, tracing 구독자) |
+
+사용자가 A를 골랐다. CLI에 추가되는 기능이 자동화에도 쓸모 있다는 점이 근거다.
+
+일괄 실행은 사이드카를 프로필마다 한 번씩 순차로 실행해서 구현한다. `WARNINGS` 같은 프로세스 전역 상태가
+실행마다 새로 시작되므로 결과도 깨끗하게 분리된다.
+
+**비밀번호 저장 방식** (사용자 선택: OS 키체인)
+
+| 방식 | 판단 |
+|---|---|
+| **OS 키체인 (채택)** | macOS 키체인, Windows 자격 증명 관리자, Linux Secret Service에 저장하고 JSON에는 비밀번호를 두지 않는다. 전체 일괄 생성을 한 번에 끝낼 수 있다 |
+| 매번 입력 | 프로필 N개를 일괄 생성하면 N번 입력해야 해서 일괄 기능의 의미가 줄어든다 |
+| JSON에 함께 저장 | 디스크에 평문이나 약한 암호화로 남아서 탈락했다 |
+
+## CLI 변경
+
+### `--output-dir <DIR>`
+- 출력 파일(xlsx/md/sql, cross-schema 파일 포함)을 이 디렉터리에 쓴다. 미지정이면 지금처럼 현재 디렉터리에 쓴다.
+- 구현: Exporter가 상대 경로로 파일을 쓰므로, 설정을 확정한 뒤 `std::env::set_current_dir(dir)`로 작업 디렉터리를 바꾼다.
+- `--ssl-ca`의 상대 경로는 원래 현재 디렉터리 기준으로 해석한다. 작업 디렉터리를 바꾸기 전에 `std::path::absolute`로 절대 경로로 만든다.
+- 디렉터리가 없거나 디렉터리가 아니면 명확한 에러로 실패한다. 자동 생성은 하지 않는다 (builder 판단).
+
+### `TD_EXPORT_PASSWORD` 환경변수
+- 이 변수가 설정되어 있으면(빈 문자열 포함) 비밀번호 프롬프트를 건너뛰고 그 값을 쓴다. 설정되어 있지 않으면 지금처럼 에코 없이 프롬프트로 받는다.
+- `--password` 같은 플래그는 만들지 않는다. 명령줄 인자는 `ps`와 셸 히스토리에 남기 때문이다.
+- 값은 `Password` 래퍼로 감싼다. 기존 마스킹 규칙을 그대로 따른다.
+- README의 "비밀번호는 프롬프트로만" 문구를 고친다.
+
+## 데스크톱 앱
+
+### 구조
+- 위치: `desktop/` (`desktop/src-tauri`, `desktop/ui`)
+- `desktop/src-tauri`는 독립 Cargo 프로젝트다 (자체 `[workspace]`). 루트 크레이트의 CI, MSRV, 릴리즈 워크플로에는 영향을 주지 않는다.
+- **지원 OS (사용자 선택)**: macOS, Windows, Linux 셋 다 지원 대상이다.
+  - 사이드카 준비 스크립트는 OS와 관계없이 도는 Node 스크립트(`desktop/scripts/prepare-sidecar.mjs`) 하나로 만든다.
+    - `rustc -vV`로 호스트 triple을 구한다.
+    - Windows에서는 `.exe`를 처리한다.
+    - Tauri CLI는 npm devDependency `@tauri-apps/cli`로 쓴다 (`npm run tauri dev|build`). Node가 이미 필요하기 때문이다.
+  - `keyring` 백엔드는 OS별로 켠다: macOS 키체인, Windows 자격 증명 관리자, Linux Secret Service. 4.x의 feature 이름은 docs.rs에서 확인한다.
+  - 세 OS 빌드 검증용 GitHub Actions 워크플로(`.github/workflows/desktop.yml`)를 추가한다.
+    - `desktop/**`나 `src/**`가 바뀔 때 macOS, Windows, Ubuntu에서 `tauri build --no-bundle`과 앱 Rust 테스트를 돌린다.
+    - 릴리즈와 서명은 하지 않는다.
+    - Ubuntu에는 Tauri가 요구하는 webkit2gtk 등의 시스템 패키지를 설치한다.
+  - 실제 동작(키체인 저장, 일괄 실행)은 macOS에서 수동으로 확인한다. Windows와 Linux는 CI 빌드·테스트까지만 확인하고, 실행 확인은 사용자 몫으로 README에 적는다.
+  - macOS의 서명하지 않은 개발 빌드는 다시 빌드할 때마다 키체인 허용 창이 다시 뜰 수 있다. 개발 중에만 생기는 현상으로 받아들인다.
+- 의존성은 작성 시점의 최신 stable을 쓴다. 3.x는 알파라서 쓰지 않는다.
+  - `tauri` 2.13, `tauri-plugin-shell` 2.6, `tauri-plugin-dialog` 2.9
+  - `keyring` 4.2 (3.x와 API가 다를 수 있으니 docs.rs를 확인)
+  - `serde`/`serde_json`
+- 프런트엔드는 번들러 없는 정적 HTML/CSS/JS다. `withGlobalTauri`로 `window.__TAURI__`를 쓴다.
+
+### 접속 프로필 저장
+- 파일 위치: 앱 설정 디렉터리(`app_config_dir()`)의 `profiles.json`
+- 프로필 필드:
+  - `id`: UUID 또는 타임스탬프 기반
+  - `name`: 표시 이름, 필수, 중복 불가
+  - `dbType`, `endpoint`, `port`, `user`
+  - `database`: PostgreSQL일 때
+  - `targetDb`, `exceptTables`: 쉼표 문자열
+  - `sslMode`, `sslCa`
+  - `skipDefiner`
+- 비밀번호는 `keyring`에 저장한다. 서비스는 `td-export`, 계정 키는 프로필 `id`다. 프로필을 삭제하면 키체인 항목도 함께 지운다.
+- **비밀번호 상태 (내 판단)**: 새 프로필은 저장할 때 항상 키체인 항목을 만든다. 빈 값도 그대로 저장해서, 비밀번호 없는 로컬 DB도 실행할 수 있게 한다.
+  - 편집할 때 비밀번호 칸을 비우면 "유지"로 처리한다.
+  - "비밀번호 비우기" 버튼으로 빈 값을 명시적으로 저장할 수 있다.
+  - 실행할 때 키체인 항목이 없으면(외부에서 지워진 경우) 그 프로필만 "비밀번호가 저장되어 있지 않음"으로 실패 처리하고 다음 프로필로 넘어간다.
+  - 그래서 `save_profile`의 비밀번호 인자는 `Keep | Set(String)` 두 상태다. 빈 값으로 바꾸는 것은 `Set("")`이다.
+- 목록 파일은 임시 파일에 쓴 뒤 rename한다. 저장 도중 앱이 죽어도 기존 목록이 깨지지 않는다.
+- 파일이 깨져서 읽을 수 없으면 덮어쓰지 않는다. 에러를 보여주고 `profiles.json.bak`으로 백업을 남긴다.
+- Tauri 커맨드: `list_profiles`, `save_profile(profile, password?)`, `delete_profile(id)`
+  - `save_profile`에서 `password`가 `None`이면 기존 키체인 값을 유지한다. 수정할 때 비밀번호 칸을 비워 두면 바뀌지 않는다는 뜻이다.
+  - 비밀번호는 프런트엔드로 돌려주지 않는다. 키체인 값은 실행할 때 Rust 쪽에서만 읽는다.
+
+### 사이드카 실행
+- 바이너리는 `externalBin: ["binaries/td-export"]`로 번들한다.
+- 루트에서 `cargo build --release`로 만든 바이너리를 `desktop/src-tauri/binaries/td-export-<target-triple>`로 복사하는 스크립트를 둔다. 복사한 바이너리는 gitignore한다.
+- 커맨드 `run_batch(profile_ids, output_format, output_dir, strict, on_event: Channel)`
+  - 프로필 하나씩 순차로 사이드카를 실행한다.
+  - **결과 폴더 (사용자 선택)**: 앱이 `<output_dir>/<프로필 이름>/`을 만들고(`create_dir_all`) 이 경로를 `--output-dir`로 넘긴다.
+    - 같은 호스트를 가리키는 프로필끼리 결과 파일을 덮어쓰지 않게 하기 위해서다. CLI 파일명은 바꾸지 않는다.
+    - 폴더 이름에서 파일 시스템에 쓸 수 없는 문자(`/ \ : * ? " < > |`, 제어 문자)는 `_`로 바꾼다.
+    - 앞뒤 공백과 `.`은 지운다. `.`이나 `..` 같은 경로 조작은 금지한다.
+  - 프로필마다 인자 배열을 만든다. 셸은 거치지 않는다.
+  - 키체인에서 읽은 비밀번호를 `TD_EXPORT_PASSWORD`로, `NO_COLOR=1`을 환경변수로 넘긴다.
+  - stdin은 닫는다.
+  - 채널 이벤트: `started{id}`, `line{id, stream, text}`, `finished{id, exitCode}`, `batchDone{ok, failed}`
+  - 한 프로필이 실패하거나 키체인 항목이 없어도 다음 프로필로 넘어간다.
+  - 동시에 두 개의 일괄 실행은 허용하지 않는다. 실행 중 상태를 Rust 쪽에서 잡고 있다가 두 번째 요청은 에러로 거절한다.
+- 프런트엔드에는 shell 권한을 주지 않는다. 임의의 명령 실행 경로를 만들지 않기 위해서다. 다이얼로그 권한(폴더·파일 선택)만 준다.
+
+### 프로필 → CLI 매핑
+| 항목 | CLI | 비고 |
+|---|---|---|
+| 출력 포맷 (실행 시 선택) | `--output` | 기본 markdown |
+| DB 종류 | `--db-type` | |
+| Endpoint / User | `--endpoint` / `--user` | 필수 |
+| Port | `--port` | 비우면 DB 종류별 기본값(3306/5432)을 명시해 넘긴다 |
+| Password | env `TD_EXPORT_PASSWORD` | 키체인 값. 빈 값도 그대로 넘긴다 |
+| Database | `--database` | PostgreSQL일 때 필수 |
+| 대상 스키마 / 제외 테이블 | `--target-db` / `--except-tables` | 비면 플래그를 생략한다 (아래 참고) |
+| SSL 모드 / CA 파일 | `--ssl-mode` / `--ssl-ca` | CA 파일은 verify-ca·verify-full일 때만 |
+| skip-definer | `--skip-definer` | 프로필별 |
+| strict (실행 시 선택) | `--strict` | 일괄 실행 전체에 적용 |
+| 저장 폴더 (실행 시 선택) | `--output-dir` | 필수. 기본값은 다운로드 폴더 |
+
+**비어 있는 대상 스키마와 제외 테이블**: 플래그를 생략하면 CLI가 프롬프트로 묻는다. stdin이 닫혀 있어서
+빈 줄을 읽게 되고, 기본값(전체/없음)으로 진행한다. 기존 `parse_comma_separated("")` 동작과 같다. 구현할 때
+이 경로를 테스트로 꼭 확인한다. 확인이 안 되면 CLI가 빈 문자열 플래그를 "전체"로 받도록 하는 식으로 바꾼다.
+이미 `filter(|v| !v.is_empty())` 뒤에 프롬프트로 가는 구조라서 builder 판단이 필요하다.
+
+## UI 디자인 (ui-ux-pro-max 결과 기반)
+
+`ui-ux-pro-max --design-system "developer tool database desktop utility"` 결과에서 스타일, 색, 타이포그래피만
+가져온다. 함께 나온 "FAQ 랜딩" 패턴과 스크롤 GSAP 모션은 데스크톱 단일 화면 도구에 맞지 않아서 버렸다.
+
+### 스타일
+- Minimalism & Swiss Style, 다크 기본(도구 성격상 다크를 기본으로 권장)
+- 그리드 기반이고 장식은 없다
+- 밀도는 중간 이상(8–32px 간격 스케일)
+
+### 색 토큰 (CSS 변수로만 사용, 컴포넌트에 hex 직접 사용 금지)
+| 역할 | 값 |
+|---|---|
+| `--color-background` | `#0F172A` |
+| `--color-card` | `#1B2336` |
+| `--color-muted` | `#272F42` |
+| `--color-foreground` | `#F8FAFC` |
+| `--color-muted-foreground` | `#94A3B8` |
+| `--color-border` | `#475569` |
+| `--color-primary` / `--color-secondary` | `#1E293B` / `#334155` |
+| `--color-accent` (실행·성공) / `--color-on-accent` | `#22C55E` / `#0F172A` |
+| `--color-destructive` (실패·삭제) | `#EF4444` |
+| `--color-ring` (포커스) | `#FFFFFF` |
+| 경고(WARN 로그) | `#F59E0B` (팔레트에 없어서 추가, builder 판단) |
+
+### 타이포그래피
+- 본문 IBM Plex Sans 16px/1.5
+- 헤딩·로그·코드성 값(엔드포인트, 패턴)은 JetBrains Mono
+- **폰트 파일은 앱에 번들한다** (OFL 라이선스 woff2). Google Fonts CDN을 쓰지 않는 이유는 오프라인 환경에서 깨지지 않게 하고, CSP를 `self`로 유지하기 위해서다.
+
+### 레이아웃
+```
+┌ td-export ──────────────────────────────────────────────────────┐
+│ 접속 목록                 [+ 추가] │ 프로필 편집                 │
+│ ☑ 전체 선택 (3)                    │ 이름     [prod-mysql      ] │
+│ ┌───────────────────────────────┐  │ DB 종류  (•)MySQL ( )PG     │
+│ │☑ prod-mysql  MySQL  db1:3306  │  │ Endpoint [db1      ] Port[ ]│
+│ │☐ stg-pg      PG     db2/app   │  │ User [admin] Password [••••]│
+│ │☑ local       MySQL  127.0.0.1 │  │ 대상 스키마 [         ]     │
+│ └───────────────────────────────┘  │ 제외 테이블 [tmp_%    ]     │
+│                                    │ SSL [prefer▾] CA [선택…]    │
+│ 출력 (•)MD ( )Excel ( )SQL         │ □ skip-definer              │
+│ 저장 폴더 [~/Downloads] [선택…]    │      [삭제]        [저장]   │
+│ □ strict                           │                             │
+│ [ 선택 2개 생성 ]  [ 전체 생성 ]   │                             │
+├ 실행 로그 ──────────────── 2/3 완료 · 실패 0 ───────────────────┤
+│ ▶ prod-mysql                                                    │
+│ INFO DB Connect Success                                         │
+│ WARN public.big_tbl slow extract: 1.32s                         │
+│ ✓ prod-mysql 완료 (exit 0)                                      │
+│ ▶ local …                                                       │
+└─────────────────────────────────────────────────────────────────┘
+```
+- 화면 하나를 좌·우·하 세 영역으로 나눈다.
+  - 왼쪽: 목록과 실행 설정
+  - 오른쪽: 선택한 프로필 편집
+  - 아래: 로그
+- 목록 행을 클릭하면 오른쪽에서 편집하고, 체크박스는 일괄 실행 대상을 고른다. 두 동작을 분리한 이유는 편집하려다 실행 대상이 바뀌는 사고를 막기 위해서다.
+- 최소 창 크기는 960×640이다. 그보다 좁아지면 편집 패널을 목록 아래로 내린다.
+
+### 상호작용·접근성 규칙 (ui-ux-pro-max UX 가이드라인 반영)
+- **폼 검증**: 각 필드에 보이는 `<label>`을 둔다 (placeholder로 라벨을 대신하지 않는다). 검증은 blur 시점에 한다. 에러는 필드 바로 아래에 `aria-describedby`로 연결한다. 저장에 실패하면 폼 위에 에러 요약(`role="alert"`)을 띄우고 포커스를 거기로 옮긴다.
+- **일괄 선택**: 전체 선택 체크박스와 행별 체크박스를 둔다. 실행 버튼 라벨에 선택 개수를 표시한다("선택 2개 생성"). 선택이 0개이면 버튼을 비활성화한다.
+- **진행 표시**: 로그 헤더에 "N/M 완료 · 실패 K"를 표시한다. 이 요약 하나만 `role="status" aria-atomic="true"`로 알린다. 로그 줄 자체는 live region이 아니다 (스크린리더가 폭주하지 않게).
+- **로그**: 프로필별 구분선을 넣는다. WARN/ERROR는 색과 함께 텍스트 접두어로도 구분한다 (색에만 의존하지 않음). 사용자가 위로 스크롤하면 자동 스크롤을 멈춘다.
+- **실행 중 상태**: 실행 버튼과 프로필 저장·삭제를 비활성화하고, 버튼에 진행 중 표시를 한다.
+- **삭제**: 확인 다이얼로그를 띄운다. 키체인 항목도 함께 지워진다는 점을 문구에 넣는다.
+- **기본 품질**:
+  - 대비 4.5:1 이상
+  - 포커스 링을 제거하지 않는다 (`--color-ring`)
+  - 모든 동작을 키보드로 할 수 있다
+  - 아이콘은 SVG(Lucide)만 쓰고 이모지는 쓰지 않는다
+  - 아이콘만 있는 버튼에는 `aria-label`을 단다
+  - hover 전환은 150–250ms
+  - `prefers-reduced-motion`을 존중한다
+  - 클릭 가능한 요소는 `cursor: pointer`, 최소 32px 높이
+
+## 검증
+- CLI 단위/통합 테스트
+  - `TD_EXPORT_PASSWORD` 유무에 따라 프롬프트를 생략하는지
+  - `--output-dir`가 없는 경로이면 에러로 끝나는지
+  - `--output-dir` 사용 시 `--ssl-ca` 상대 경로를 유지하는지
+  - stdin이 닫혀 있을 때 비어 있는 대상 스키마와 제외 테이블이 기본값으로 진행되는지
+- 앱 Rust 쪽 단위 테스트
+  - 프로필 → 인자 배열 변환: 비밀번호가 인자에 없는지, PostgreSQL 전용 필드, 기본 포트
+  - `profiles.json` 원자적 저장과 깨진 파일 처리
+  - 비밀번호가 JSON에 직렬화되지 않는지
+- 앱 Rust 쪽 단위 테스트 추가: 프로필 이름 → 폴더 이름 정리(경로 조작 차단)
+- 수동 확인 (macOS): 로컬 MySQL과 PostgreSQL 프로필 2개 이상을 일괄 실행한다. 하나는 일부러 잘못된 비밀번호로 둔다. 실패가 격리되는지, 로그와 요약, 파일 생성을 확인한다.
+
+## builder에게 맡기는 것
+- CLI 프롬프트 문구가 stdout에 줄바꿈 없이 찍혀서, 로그 첫 줄 앞에 붙어 보일 수 있다 (대상 스키마·제외 테이블을 비운 경우). 앱에서 이를 정리하는 방법
+- 바이너리 복사 스크립트의 형태(셸 스크립트 또는 `beforeBuildCommand`)
+- 앱 아이콘(Tauri 기본 아이콘으로 시작)
+- 프로필 `id` 생성 방식
+- 세부 간격과 컴포넌트 모양 (위 토큰과 규칙 안에서)
