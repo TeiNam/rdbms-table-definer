@@ -3,6 +3,7 @@ name = "td-export-desktop"
 version = "0.1.52"
 description = "td-export 데스크톱 GUI"
 edition = "2024"
+rust-version = "1.100"
 license = "MIT"
 
 # 루트 td-export 크레이트의 CI·MSRV·릴리즈와 섞이지 않도록 독립 워크스페이스로 둔다

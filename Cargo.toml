@@ -2,7 +2,7 @@
 name = "td-export"
 version = "0.1.52"
 edition = "2024"
-rust-version = "1.94"
+rust-version = "1.100"
 
 [[bin]]
 name = "td-export"
