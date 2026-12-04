@@ -30,3 +30,22 @@ pub fn delete_password(profile_id: &str) -> Result<(), String> {
         Err(e) => Err(format!("키체인 삭제 실패: {e}")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 실제 OS 키체인을 쓰므로 기본 실행에서 제외 — `cargo test -- --ignored keychain` 로 OS 별 확인
+    #[test]
+    #[ignore]
+    fn keychain_roundtrip_on_this_os() {
+        let id = "td-export-selftest";
+        set_password(id, "p@ss w:rd").unwrap();
+        assert_eq!(get_password(id).unwrap().as_deref(), Some("p@ss w:rd"));
+        set_password(id, "").unwrap();
+        assert_eq!(get_password(id).unwrap().as_deref(), Some(""));
+        delete_password(id).unwrap();
+        assert_eq!(get_password(id).unwrap(), None);
+        delete_password(id).unwrap();
+    }
+}

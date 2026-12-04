@@ -1,0 +1,217 @@
+/* 폰트는 앱에 번들한다 (prepare-sidecar 가 ui/fonts 로 복사, OFL) — 한글은 시스템 폰트로 대체 */
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url("fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url("fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url("fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 600; font-display: swap; src: url("fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark;
+  --color-background: #0f172a;
+  --color-card: #1b2336;
+  --color-muted: #272f42;
+  --color-foreground: #f8fafc;
+  --color-muted-foreground: #94a3b8;
+  --color-border: #475569;
+  --color-primary: #1e293b;
+  --color-secondary: #334155;
+  --color-accent: #22c55e;
+  --color-on-accent: #0f172a;
+  --color-destructive: #ef4444;
+  --color-ring: #ffffff;
+  --color-warning: #f59e0b;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius: 6px;
+  --transition: 200ms ease-out;
+  --font-sans: "IBM Plex Sans", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; height: 100%; }
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font: 400 16px/1.5 var(--font-sans);
+}
+
+h1, h2 { margin: 0; font: 600 16px/1.4 var(--font-mono); }
+
+.mono { font-family: var(--font-mono); }
+
+/* 아이콘 스프라이트 — 화면에 자리를 차지하지 않게 */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(340px, 2fr) 3fr;
+  grid-template-rows: minmax(0, 3fr) minmax(180px, 2fr);
+  grid-template-areas: "profiles editor" "log log";
+  gap: var(--space-3);
+  height: 100vh;
+  padding: var(--space-3);
+}
+
+#profiles { grid-area: profiles; }
+#editor { grid-area: editor; }
+#log { grid-area: log; }
+
+/* 좁은 창: 편집 패널을 목록 아래로 */
+@media (max-width: 959px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto minmax(240px, 1fr);
+    grid-template-areas: "profiles" "editor" "log";
+    height: auto;
+    min-height: 100vh;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-4);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow: auto;
+}
+
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+
+.row { display: flex; gap: var(--space-2); align-items: center; }
+.row > input { flex: 1; min-width: 0; }
+.actions { flex-wrap: wrap; }
+.editor-actions { justify-content: flex-end; margin-top: var(--space-2); }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+
+.field { display: flex; flex-direction: column; gap: var(--space-1); }
+label, .label { font-size: 14px; font-weight: 500; }
+.help { margin: 0; font-size: 13px; color: var(--color-muted-foreground); }
+.error { margin: 0; font-size: 13px; color: var(--color-destructive); }
+.error:empty { display: none; }
+
+#profile-form { display: flex; flex-direction: column; gap: var(--space-3); }
+
+input:not([type="checkbox"], [type="radio"]), select {
+  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 14px;
+  transition: border-color var(--transition);
+}
+input[readonly] { color: var(--color-muted-foreground); }
+input[aria-invalid="true"] { border-color: var(--color-destructive); }
+
+.check { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 400; cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--color-accent); cursor: pointer; }
+.radios { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+
+fieldset { margin: 0; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); display: flex; flex-direction: column; gap: var(--space-3); }
+legend { padding: 0 var(--space-1); font-size: 14px; font-weight: 600; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-secondary);
+  color: var(--color-foreground);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: 500 14px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background-color var(--transition), border-color var(--transition);
+}
+.btn:hover:not(:disabled) { background: var(--color-muted); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-accent { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); }
+.btn-accent:hover:not(:disabled) { background: #16a34a; }
+.btn-danger { background: transparent; color: var(--color-destructive); border-color: var(--color-destructive); }
+.btn-danger:hover:not(:disabled) { background: rgb(239 68 68 / 0.12); }
+.btn[aria-busy="true"] { cursor: progress; }
+
+.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+
+.profile-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.profile-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+.profile-item[aria-current="true"] { background: var(--color-muted); border-color: var(--color-border); }
+.profile-item input { width: 16px; height: 16px; accent-color: var(--color-accent); cursor: pointer; flex: none; }
+.profile-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--transition);
+}
+.profile-open:hover { background: var(--color-primary); }
+.profile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.profile-meta { font: 400 12px/1.4 var(--font-mono); color: var(--color-muted-foreground); white-space: nowrap; }
+.empty { margin: 0; color: var(--color-muted-foreground); font-size: 14px; }
+
+.error-summary { padding: var(--space-3); border: 1px solid var(--color-destructive); border-radius: var(--radius); background: rgb(239 68 68 / 0.08); }
+.error-summary:focus-visible { outline-color: var(--color-destructive); }
+
+.progress { font: 500 14px/1 var(--font-mono); color: var(--color-muted-foreground); }
+
+.log-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3);
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.log-line.warn { color: var(--color-warning); }
+.log-line.error { color: var(--color-destructive); }
+.log-line.stderr { color: var(--color-muted-foreground); }
+.log-line.section { margin-top: var(--space-2); font-weight: 600; color: var(--color-foreground); }
+.log-line.done-ok { color: var(--color-accent); }
+.log-line.done-fail { color: var(--color-destructive); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+.error-summary a { color: var(--color-foreground); }

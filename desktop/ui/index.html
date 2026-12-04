@@ -2,9 +2,193 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>td-export</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" type="module"></script>
   </head>
   <body>
-    <main>td-export</main>
+    <!-- Lucide 아이콘 스프라이트 (장식용, 모든 버튼에 텍스트 라벨이 있음) -->
+    <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+      </symbol>
+      <symbol id="i-eraser" viewBox="0 0 24 24">
+        <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
+        <path d="M22 21H7" /><path d="m5 11 9 9" />
+      </symbol>
+      <symbol id="i-save" viewBox="0 0 24 24">
+        <path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+        <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /><path d="M7 3v4a1 1 0 0 0 1 1h7" />
+      </symbol>
+    </svg>
+
+    <div class="app">
+      <aside class="panel" id="profiles" aria-labelledby="profiles-title">
+        <header class="panel-head">
+          <h1 id="profiles-title">접속 목록</h1>
+          <button type="button" class="btn" id="btn-new">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>추가
+          </button>
+        </header>
+
+        <label class="check select-all">
+          <input type="checkbox" id="select-all" />
+          <span>전체 선택 (<span id="profile-count">0</span>)</span>
+        </label>
+        <ul class="profile-list" id="profile-list" role="list"></ul>
+        <p class="empty" id="profile-empty">저장된 접속이 없습니다. "추가"로 만드세요.</p>
+
+        <fieldset class="run-settings">
+          <legend>실행 설정</legend>
+          <div class="field">
+            <span class="label" id="fmt-label">출력 포맷</span>
+            <div class="radios" role="radiogroup" aria-labelledby="fmt-label">
+              <label class="check"><input type="radio" name="outputFormat" value="markdown" checked />Markdown</label>
+              <label class="check"><input type="radio" name="outputFormat" value="excel" />Excel</label>
+              <label class="check"><input type="radio" name="outputFormat" value="sql" />SQL</label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="output-dir">저장 폴더</label>
+            <div class="row">
+              <input id="output-dir" class="mono" readonly aria-describedby="output-dir-help" />
+              <button type="button" class="btn" id="btn-output-dir">
+                <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>선택
+              </button>
+            </div>
+            <p class="help" id="output-dir-help">프로필마다 이 폴더 아래 &lt;프로필 이름&gt; 폴더가 만들어집니다.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="strict" />strict (경고가 있으면 실패로 처리)</label>
+          <div class="row actions">
+            <button type="button" class="btn btn-accent" id="btn-run-selected" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg><span id="run-selected-label">선택 0개 생성</span>
+            </button>
+            <button type="button" class="btn" id="btn-run-all" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>전체 생성
+            </button>
+          </div>
+        </fieldset>
+      </aside>
+
+      <section class="panel" id="editor" aria-labelledby="editor-title">
+        <header class="panel-head">
+          <h2 id="editor-title">새 프로필</h2>
+        </header>
+        <div class="error-summary" id="error-summary" role="alert" tabindex="-1" hidden></div>
+
+        <form id="profile-form" novalidate>
+          <div class="field">
+            <label for="f-name">이름</label>
+            <input id="f-name" name="name" required aria-describedby="f-name-error" autocomplete="off" />
+            <p class="error" id="f-name-error"></p>
+          </div>
+
+          <div class="field">
+            <span class="label" id="dbtype-label">DB 종류</span>
+            <div class="radios" role="radiogroup" aria-labelledby="dbtype-label">
+              <label class="check"><input type="radio" name="dbType" value="mysql" checked />MySQL</label>
+              <label class="check"><input type="radio" name="dbType" value="postgres" />PostgreSQL</label>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="f-endpoint">Endpoint</label>
+              <input id="f-endpoint" name="endpoint" class="mono" required aria-describedby="f-endpoint-error" autocomplete="off" spellcheck="false" />
+              <p class="error" id="f-endpoint-error"></p>
+            </div>
+            <div class="field">
+              <label for="f-port">Port</label>
+              <input id="f-port" name="port" class="mono" inputmode="numeric" placeholder="3306" aria-describedby="f-port-help f-port-error" />
+              <p class="help" id="f-port-help">비우면 기본값</p>
+              <p class="error" id="f-port-error"></p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="f-user">User</label>
+              <input id="f-user" name="user" required aria-describedby="f-user-error" autocomplete="off" spellcheck="false" />
+              <p class="error" id="f-user-error"></p>
+            </div>
+            <div class="field">
+              <label for="f-password">Password</label>
+              <input id="f-password" name="password" type="password" autocomplete="new-password" aria-describedby="f-password-help" />
+              <p class="help" id="f-password-help">키체인에 저장됩니다.</p>
+            </div>
+          </div>
+
+          <div class="field" id="database-field" hidden>
+            <label for="f-database">Database</label>
+            <input id="f-database" name="database" class="mono" aria-describedby="f-database-error" autocomplete="off" spellcheck="false" />
+            <p class="error" id="f-database-error"></p>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="f-target">대상 스키마</label>
+              <input id="f-target" name="targetDb" class="mono" aria-describedby="f-target-help" autocomplete="off" spellcheck="false" />
+              <p class="help" id="f-target-help">쉼표 구분, 비우면 전체</p>
+            </div>
+            <div class="field">
+              <label for="f-except">제외 테이블</label>
+              <input id="f-except" name="exceptTables" class="mono" aria-describedby="f-except-help" autocomplete="off" spellcheck="false" />
+              <p class="help" id="f-except-help">쉼표 구분, 와일드카드 %</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="f-sslmode">SSL 모드</label>
+              <select id="f-sslmode" name="sslMode">
+                <option value="">기본 (prefer)</option>
+                <option value="disable">disable</option>
+                <option value="prefer">prefer</option>
+                <option value="require">require</option>
+                <option value="verify-ca">verify-ca</option>
+                <option value="verify-full">verify-full</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f-sslca">CA 파일</label>
+              <div class="row">
+                <input id="f-sslca" name="sslCa" class="mono" readonly aria-describedby="f-sslca-help" />
+                <button type="button" class="btn" id="btn-sslca" disabled>선택</button>
+              </div>
+              <p class="help" id="f-sslca-help">verify-ca / verify-full 일 때만</p>
+            </div>
+          </div>
+
+          <label class="check"><input type="checkbox" id="f-skipdefiner" name="skipDefiner" />skip-definer (SQL 출력에서 DEFINER 절 제거)</label>
+
+          <div class="row actions editor-actions">
+            <button type="button" class="btn" id="btn-clear-password" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-eraser" /></svg>비밀번호 비우기
+            </button>
+            <button type="button" class="btn btn-danger" id="btn-delete" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-trash" /></svg>삭제
+            </button>
+            <button type="submit" class="btn btn-accent" id="btn-save">
+              <svg class="icon" aria-hidden="true"><use href="#i-save" /></svg>저장
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel log" id="log" aria-labelledby="log-title">
+        <header class="panel-head">
+          <h2 id="log-title">실행 로그</h2>
+          <span class="progress" id="progress" role="status" aria-atomic="true"></span>
+        </header>
+        <div class="log-body mono" id="log-body" tabindex="0" aria-label="실행 로그 내용"></div>
+      </section>
+    </div>
   </body>
 </html>
