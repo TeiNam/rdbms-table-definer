@@ -288,3 +288,96 @@
 | ring | `#0F172A` |
 
 글자색과 배경색 조합은 모두 대비 4.5:1 이상이어야 한다.
+
+---
+
+## 3차 변경 (2026-12-04, 사용자 요청): SSH 터널(bastion) 접속
+
+### 의도
+bastion(점프 서버) 뒤에 있는 DB도 프로필로 저장해 두고 정의서를 생성할 수 있게 한다. 터널을 쓰는 프로필은 앱이 실행 직전에 SSH 로컬 포워딩을 열고 끝나면 닫는다. 로컬 포트는 프로필마다 자동으로 따로 잡아서 세션끼리 겹치지 않게 한다. 자동 할당은 옵션이고, 고정 포트도 고를 수 있다.
+
+### 결정 사항 (사용자 답변)
+- **터널 방식**: 시스템 `ssh` 명령(OpenSSH)을 쓴다. macOS·Linux 기본 ssh, Windows 10 이상의 내장 OpenSSH다. SSH 라이브러리는 내장하지 않는다.
+- **인증**: 세 가지를 모두 지원한다.
+  - ① ssh-agent·`~/.ssh/config`: 별칭, IdentityFile, ProxyJump 포함
+  - ② 키 파일 직접 지정
+  - ③ SSH 비밀번호
+  - 비밀번호와 키 암호(passphrase)는 `SSH_ASKPASS`로 넘긴다(아래 참고).
+- **범위**: 앱이 여는 터널만 다룬다. 사용자가 직접 연 터널은 지금처럼 Endpoint `127.0.0.1`과 그 포트로 저장하면 된다.
+- **호스트 키**: `StrictHostKeyChecking=accept-new`를 쓴다. 처음 보는 서버는 자동으로 신뢰해 known_hosts에 추가하고, 이후 키가 바뀌면 거부한다. 사용자가 1번을 골랐다.
+
+### 프로필 필드 (Rust `Profile.ssh: Option<SshTunnel>`, serde default None — 기존 파일 호환)
+
+| 필드 | 값 |
+|---|---|
+| `host` | bastion 호스트 또는 `~/.ssh/config` 별칭 (필수) |
+| `port` | SSH 포트, 기본 22 (`Option<u16>`) |
+| `user` | SSH 사용자. 비우면 ssh 기본값이나 config를 따른다 (`Option<String>`) |
+| `auth` | `agent` \| `keyFile` \| `password` |
+| `keyFile` | `auth=keyFile`일 때 필수 (경로) |
+| `localPort` | `None`이면 자동 할당, `Some(n)`이면 고정 |
+
+- SSH 비밀번호와 키 암호는 키체인에 저장한다. 서비스는 `td-export`, 계정은 `<프로필 id>:ssh`다. DB 비밀번호와 같은 `Keep | Set` 규칙을 따르고, 프로필을 삭제하면 함께 지운다. 키체인을 먼저 지우는 순서도 같다.
+- 터널을 쓰면 프로필의 Endpoint·Port는 **bastion에서 보이는 DB 주소**로 해석한다.
+
+### 실행 흐름 (프로필 하나)
+1. **로컬 포트**
+   - 자동: `127.0.0.1:0`에 bind해서 OS가 준 포트를 받고 바로 닫는다.
+   - 고정: 그 값을 쓴다.
+2. **ssh 실행**:
+   ```
+   ssh -N -T -o ExitOnForwardFailure=yes -o StrictHostKeyChecking=accept-new
+       -o ServerAliveInterval=30 -o ConnectTimeout=15
+       -L 127.0.0.1:<로컬포트>:<DB Endpoint>:<DB Port>
+       [-p <SSH포트>] [-l <user>] [-i <keyFile> -o IdentitiesOnly=yes] <host>
+   ```
+   - 포워딩은 항상 `127.0.0.1`에만 bind한다. 다른 기기에 노출하지 않는다(보안 가이드).
+   - 인자 배열로 실행하고 셸은 거치지 않는다. 비밀번호는 인자에 넣지 않는다.
+   - `auth=password`이면 `-o PreferredAuthentications=password,keyboard-interactive`를 붙인다.
+3. **준비 확인**: `127.0.0.1:<로컬포트>`로 TCP 연결이 되면 준비된 것이다. 최대 20초 기다리고, 그 전에 ssh가 끝나면 실패다.
+4. **자동 포트 재시도**: 포트가 이미 쓰여 ssh가 포워딩에 실패하면 새 포트로 최대 3번 다시 시도한다. 고정 포트는 재시도하지 않는다.
+5. **CLI 실행**: `--endpoint 127.0.0.1 --port <로컬포트> --source-label <라벨>`을 넘긴다. 나머지 인자는 기존과 같다.
+6. **종료**: CLI가 끝나면 성공이든 실패든 ssh를 종료한다(kill). 앱 쪽에서 실행이 취소돼도 kill_on_drop으로 종료한다.
+7. **로그**: ssh의 stderr 줄을 로그 팝업에 `[ssh] ...`로 보여준다.
+
+### 비밀번호·키 암호 전달 (SSH_ASKPASS)
+- ssh 환경변수에 다음을 넣는다.
+  - `SSH_ASKPASS=<앱 실행 파일>`
+  - `SSH_ASKPASS_REQUIRE=force`
+  - `DISPLAY` (없으면 `:0`. 구버전 호환)
+  - `TD_DEFINER_ASKPASS=1`
+  - `TD_DEFINER_SSH_SECRET=<키체인 값>`
+- 앱 실행 파일은 `TD_DEFINER_ASKPASS=1`일 때 창을 띄우지 않는다. `TD_DEFINER_SSH_SECRET`을 표준 출력으로 내보내고 바로 끝난다. main 맨 앞에서 분기한다.
+- 비밀번호 값은 DB 비밀번호처럼 자식 프로세스 환경변수로만 전달한다. 같은 사용자 권한에서만 보이고, 1차에서 받아들인 수준과 같다.
+- ssh는 askpass를 비밀번호, 키 암호, 호스트 키 확인(yes/no)에도 쓴다. 호스트 키 확인은 `accept-new` 때문에 묻지 않는다. 키가 바뀐 경우에는 ssh가 거부하고 끝난다.
+- `auth=agent`이면 askpass를 쓰지 않는다. 대신 `-o BatchMode=yes`로 대화형 질문을 막고, 필요한 정보가 없으면 바로 실패하게 한다.
+
+### CLI 변경: `--source-label <TEXT>`
+- 출력 파일 이름의 `{endpoint}` 부분(`source_label`)을 이 값으로 바꾼다. 파일 이름 정리 규칙(금지 문자, 장치 이름, 길이)은 그대로 적용한다. 파일 내용에는 엔드포인트가 들어가지 않으므로 이름만 바뀐다.
+- 앱은 터널을 쓸 때 직접 접속했을 때와 같은 라벨을 넘긴다. 형식은 `<DB Endpoint>[_<DB Port>(기본 포트가 아니면)][@<database>]`이고, 결과 파일 이름이 실행할 때마다 바뀌지 않게 하려는 것이다.
+- 미지정 시 지금과 같다.
+
+### 화면
+- 편집 팝업에 **"SSH 터널 사용"** 체크박스를 둔다. 켜면 SSH 칸이 펼쳐진다.
+  - 호스트, 포트, 사용자
+  - 인증 방식 세그먼트: agent·config / 키 파일 / 비밀번호
+  - 키 파일 선택: 키 파일 방식일 때만
+  - SSH 비밀번호 또는 키 암호: 키 파일·비밀번호 방식일 때만. 편집할 때 비워 두면 유지한다.
+  - 로컬 포트: 자동 / 고정 [숫자]
+  - 안내 문구: "터널을 쓰면 Endpoint·Port는 bastion에서 보이는 DB 주소입니다"
+- 목록 행에는 터널을 쓰는 프로필 엔드포인트 앞에 `SSH` 배지를 달고, 엔드포인트 칸 title에 `via <bastion>`을 표시한다.
+
+### 검증 기준
+- 단위 테스트
+  - ssh 인자 생성: 인증 방식별 옵션, 127.0.0.1 bind, 비밀번호가 인자에 없음
+  - `--source-label` 라벨 계산
+  - 기존 JSON 호환(ssh 키 없음)
+  - 자동 포트 할당이 연속 호출에서도 0이 아닌 포트를 주는지
+  - askpass 분기
+- 통합 확인: Docker로 sshd 컨테이너(비밀번호와 키 인증)를 띄우고, 그 뒤의 MySQL에 앱과 같은 방식으로 터널을 열어 CLI 실행에 성공하는지 확인한다. 두 프로필을 연달아 실행해 포트가 겹치지 않는지도 본다.
+- 확인 범위는 macOS다. Windows 내장 OpenSSH의 SSH_ASKPASS 동작은 확인하지 못한다고 README에 적는다.
+
+### 비목표
+- 다단계 점프를 화면에서 따로 설정하는 것 (`~/.ssh/config`의 ProxyJump로 처리)
+- 사용자가 직접 연 터널의 수명 관리
+- SSH 키 생성·등록
