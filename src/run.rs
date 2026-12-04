@@ -27,6 +27,9 @@ const METADATA_CONCURRENCY: usize = 4;
 ///
 /// 모든 플래그는 선택사항입니다. 지정되지 않은 값은 실행 시 대화형으로 입력받습니다.
 /// 비밀번호는 보안상 CLI 플래그로 받지 않습니다. 프롬프트 또는 `TD_EXPORT_PASSWORD` 환경변수로 입력합니다.
+/// `--connect-timeout` 상한(1시간) — 너무 큰 값은 sqlx 안에서 시각 계산 overflow 로 패닉한다
+const MAX_CONNECT_TIMEOUT_SECS: u64 = 3600;
+
 #[derive(Parser)]
 #[command(
     name = "td-export",
@@ -91,7 +94,7 @@ struct Cli {
     check_connection: bool,
 
     /// 접속 대기 시간 제한(초). 미지정 시 30초
-    #[arg(long = "connect-timeout", value_name = "SECS", value_parser = clap::value_parser!(u64).range(1..))]
+    #[arg(long = "connect-timeout", value_name = "SECS", value_parser = clap::value_parser!(u64).range(1..=MAX_CONNECT_TIMEOUT_SECS))]
     connect_timeout: Option<u64>,
 
     /// 경고(건너뛴 객체·조회 실패)가 하나라도 있으면 출력 파일은 그대로 두고 실패(종료 코드 1)로
@@ -386,6 +389,14 @@ mod tests {
         let ca = cli.into_overrides().unwrap().tls.ca.unwrap();
         assert!(ca.is_absolute());
         assert_eq!(ca, std::env::current_dir().unwrap().join("ca.pem"));
+    }
+
+    #[test]
+    fn connect_timeout_rejects_huge_values() {
+        // 너무 큰 값은 sqlx 안에서 Instant 덧셈 overflow 패닉을 낸다 — 인자 단계에서 거절
+        let huge = Cli::try_parse_from(["td-export", "--connect-timeout", "99999999999"]);
+        assert!(huge.is_err());
+        assert!(Cli::try_parse_from(["td-export", "--connect-timeout", "3600"]).is_ok());
     }
 
     #[test]

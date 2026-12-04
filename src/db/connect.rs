@@ -141,13 +141,18 @@ pub const DEFAULT_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::fr
 /// 서버 RSA 공개키로 비밀번호를 암호화해야 한다. 이 CLI 는 평문 연결에서 공개키를 받는 동작
 /// (JDBC 의 `allowPublicKeyRetrieval=true`)을 일부러 켜지 않았으므로, 그때 TLS 를 쓰라고 안내한다.
 pub fn connection_hint(error_message: &str) -> Option<&'static str> {
-    error_message
-        .contains("RSA auth backend disabled")
-        .then_some(
+    if error_message.contains("RSA auth backend disabled") {
+        return Some(
             "MySQL 8 의 caching_sha2_password 전체 인증은 TLS 없이 할 수 없습니다 \
          (평문 연결에서 서버 공개키를 받는 방식은 보안상 쓰지 않습니다). \
          --ssl-mode 를 prefer·require·verify-ca·verify-full 중 하나로 두고 서버에서 TLS 를 켜세요.",
-        )
+        );
+    }
+    // 닫힌 포트·방화벽·잘못된 주소는 sqlx 가 제한 시간까지 재시도한 뒤 원인 없이 이 문구만 남긴다
+    error_message.contains("pool timed out").then_some(
+        "제한 시간 안에 DB 에 접속하지 못했습니다. Endpoint·Port 가 맞는지, \
+         DB 가 켜져 있는지, 방화벽·보안 그룹이 이 PC(또는 bastion)에서의 접속을 허용하는지 확인하세요.",
+    )
 }
 
 #[cfg(test)]
@@ -160,6 +165,15 @@ mod hint_tests {
         let hint = connection_hint(msg).unwrap();
         assert!(hint.contains("--ssl-mode"), "{hint}");
         assert!(hint.contains("caching_sha2_password"), "{hint}");
+    }
+
+    #[test]
+    fn pool_timeout_gets_address_hint() {
+        // 닫힌 포트·방화벽이면 sqlx 는 원인 없이 pool timed out 만 남긴다
+        let msg = "DB 연결 실패 (127.0.0.1:1): pool timed out while waiting for an open connection";
+        let hint = connection_hint(msg).unwrap();
+        assert!(hint.contains("Endpoint"), "{hint}");
+        assert!(hint.contains("방화벽"), "{hint}");
     }
 
     #[test]

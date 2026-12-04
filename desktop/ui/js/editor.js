@@ -488,7 +488,9 @@ async function testConnection() {
   try {
     const r = await invoke("test_connection", { profile: readForm(), password, sshPassword });
     if (seq !== testSeq || !box.open) return;
-    showTest("ok", r.schemas == null ? t("editor.testOkUnknown") : t("editor.testOk", { n: r.schemas }));
+    // 스키마 0개면 접속은 됐어도 실제 실행은 "Not in Schema" 로 실패한다 — 성공으로 보이지 않게
+    if (r.schemas === 0) showTest("warn", t("editor.testNoSchema"));
+    else showTest("ok", r.schemas == null ? t("editor.testOkUnknown") : t("editor.testOk", { n: r.schemas }));
   } catch (err) {
     if (seq !== testSeq || !box.open) return;
     showTest("fail", String(err));

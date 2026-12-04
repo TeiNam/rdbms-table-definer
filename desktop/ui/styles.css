@@ -444,6 +444,7 @@ td.col-tags .chips { flex-wrap: nowrap; overflow: hidden; }
 .test-result[data-state="running"] { color: var(--color-muted-foreground); }
 .test-result[data-state="ok"] { color: var(--color-accent); font-weight: 600; }
 .test-result[data-state="fail"] { color: var(--color-destructive); }
+.test-result[data-state="warn"] { color: var(--color-warning); font-weight: 600; }
 
 /* 설정 팝업 */
 .settings-dialog { width: min(520px, 92vw); }
