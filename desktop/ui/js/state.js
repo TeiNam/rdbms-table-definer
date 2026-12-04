@@ -6,7 +6,11 @@ export const DEFAULT_PORT = Object.freeze({ mysql: "3306", postgres: "5432" });
 
 // 목록 그룹·실행 순서. null = 미지정
 export const ENV_ORDER = Object.freeze(["prd", "stg", "dev", null]);
-export const ENV_LABEL = Object.freeze({ prd: "prd", stg: "stg", dev: "dev", none: "미지정" });
+import { t } from "./i18n.js";
+
+export const ENV_LABEL = Object.freeze({ prd: "prd", stg: "stg", dev: "dev" });
+/** 환경 표시 이름 — 미지정은 언어를 따른다 */
+export const envLabel = (key) => ENV_LABEL[key] ?? t("env.none");
 
 export const $ = (id) => document.getElementById(id);
 
@@ -16,6 +20,7 @@ let state = Object.freeze({
   view: "env", // 앱을 켤 때마다 환경별 보기로 시작
   collapsed: [], // 접힌 환경 키 ("prd" | "stg" | "dev" | "none")
   outputDir: "",
+  sshConnections: [], // 저장된 SSH 접속 (메뉴 "SSH 접속 관리…")
   running: false,
 });
 

@@ -1,6 +1,7 @@
 // 실행 로그 팝업 — 생성할 때만 뜨고, 실행 중에는 닫을 수 없으며, 끝나도 사람이 "닫기"를 눌러야 닫힌다.
 
 import { $, getState, orderForRun, setState, tauri } from "./state.js";
+import { t } from "./i18n.js";
 
 const { invoke, Channel } = tauri.core;
 
@@ -19,8 +20,8 @@ function setProgress(patch) {
   progress = Object.freeze({ ...progress, ...patch });
   const p = progress;
   $("progress").textContent = p.finished
-    ? `완료 — 성공 ${p.done - p.failed}, 실패 ${p.failed}`
-    : `${p.done}/${p.total} 완료 · 실패 ${p.failed}`;
+    ? t("log.finished", { ok: p.done - p.failed, failed: p.failed })
+    : t("log.running", { done: p.done, total: p.total, failed: p.failed });
   $("progress").dataset.state = p.finished ? (p.failed > 0 ? "fail" : "ok") : "running";
 }
 
@@ -56,12 +57,12 @@ function handleEvent(ev, names) {
       const name = names.get(ev.profileId) ?? ev.profileId;
       const ok = ev.exitCode === 0;
       const detail = ev.error ?? `exit ${ev.exitCode}`;
-      appendLog(`${ok ? "✓" : "✗"} ${name} ${ok ? "완료" : "실패"} (${detail})`, ok ? "done-ok" : "done-fail");
+      appendLog(t(ok ? "log.profileOk" : "log.profileFail", { name, detail }), ok ? "done-ok" : "done-fail");
       setProgress({ done: progress.done + 1, failed: progress.failed + (ok ? 0 : 1) });
       break;
     }
     case "batchDone":
-      appendLog(`— 전체 ${ev.ok + ev.failed}개 중 성공 ${ev.ok}, 실패 ${ev.failed}`, "section");
+      appendLog(t("log.batchDone", { total: ev.ok + ev.failed, ok: ev.ok, failed: ev.failed }), "section");
       break;
   }
 }
@@ -69,7 +70,7 @@ function handleEvent(ev, names) {
 function setRunning(running) {
   setState({ running });
   $("btn-log-close").disabled = running;
-  $("log-hint").textContent = running ? "실행이 끝나면 닫을 수 있습니다." : "확인했으면 닫으세요.";
+  $("log-hint").textContent = t(running ? "log.hintRunning" : "log.hintDone");
 }
 
 export async function runBatch(ids) {
@@ -94,7 +95,7 @@ export async function runBatch(ids) {
       onEvent: channel,
     });
   } catch (err) {
-    appendLog(`✗ 실행하지 못했습니다: ${err}`, "done-fail");
+    appendLog(t("log.cannotRun", { err }), "done-fail");
   } finally {
     setProgress({ finished: true });
     setRunning(false);

@@ -1,6 +1,7 @@
 // 접속 목록 — 환경별(그룹) 또는 전체 보기로 한 줄짜리 표를 그린다.
 
-import { $, DEFAULT_PORT, ENV_LABEL, ENV_ORDER, envKey, getState, setState } from "./state.js";
+import { $, DEFAULT_PORT, ENV_ORDER, envKey, envLabel, getState, setState } from "./state.js";
+import { t } from "./i18n.js";
 
 const KIND_LABEL = { mysql: "MySQL", postgres: "PostgreSQL" };
 
@@ -17,7 +18,7 @@ function el(tag, props = {}, children = []) {
 }
 
 function envBadge(key) {
-  return el("span", { class: `badge env-${key}`, text: ENV_LABEL[key] });
+  return el("span", { class: `badge env-${key}`, text: envLabel(key) });
 }
 
 function useIcon(id) {
@@ -42,9 +43,18 @@ function setCheckbox(box, ids) {
   box.indeterminate = count > 0 && count < ids.length;
 }
 
+/** 터널 경유 표시 — 직접 입력은 bastion 호스트, 연결은 "접속 이름(호스트)" */
+function sshVia(p) {
+  if (p.ssh) return p.ssh.host;
+  if (!p.sshLink) return null;
+  const conn = (getState().sshConnections ?? []).find((c) => c.id === p.sshLink.connectionId);
+  return conn ? `${conn.name}(${conn.host})` : "?";
+}
+
 function endpointCell(p) {
-  if (!p.ssh) return el("td", { class: "col-endpoint mono", title: p.endpoint, text: p.endpoint });
-  return el("td", { class: "col-endpoint mono", title: `${p.endpoint} via ${p.ssh.host}` }, [
+  const via = sshVia(p);
+  if (!via) return el("td", { class: "col-endpoint mono", title: p.endpoint, text: p.endpoint });
+  return el("td", { class: "col-endpoint mono", title: t("list.viaSsh", { endpoint: p.endpoint, via }) }, [
     el("span", { class: "badge ssh", text: "SSH" }),
     p.endpoint,
   ]);
@@ -52,7 +62,7 @@ function endpointCell(p) {
 
 function profileRow(p, { showEnv, onEdit }) {
   const { selectedIds, running } = getState();
-  const check = el("input", { type: "checkbox", "aria-label": `${p.name} 실행 대상으로 선택`, "data-focus-key": `row:${p.id}` });
+  const check = el("input", { type: "checkbox", "aria-label": t("list.rowSelect", { name: p.name }), "data-focus-key": `row:${p.id}` });
   check.checked = selectedIds.includes(p.id);
   check.disabled = running;
   check.addEventListener("change", () => toggleIds([p.id], check.checked));
@@ -65,9 +75,9 @@ function profileRow(p, { showEnv, onEdit }) {
   }
   if (showEnv) nameCell.prepend(envBadge(envKey(p)));
 
-  const tags = el("ul", { class: "chips", "aria-label": `${p.name} 태그` }, p.tags.map((t) => el("li", { class: "chip", text: t })));
+  const tags = el("ul", { class: "chips", "aria-label": t("list.rowTags", { name: p.name }) }, p.tags.map((t) => el("li", { class: "chip", text: t })));
 
-  const edit = el("button", { type: "button", class: "btn btn-ghost", "aria-label": `${p.name} 편집`, "data-focus-key": `edit:${p.id}` }, [useIcon("i-pencil"), "편집"]);
+  const edit = el("button", { type: "button", class: "btn btn-ghost", "aria-label": t("list.rowEdit", { name: p.name }), "data-focus-key": `edit:${p.id}` }, [useIcon("i-pencil"), t("list.edit")]);
   edit.disabled = running;
   edit.addEventListener("click", () => onEdit(p.id));
 
@@ -86,9 +96,9 @@ function groupBody(key, profiles, onEdit) {
   const { collapsed, running } = getState();
   const isCollapsed = collapsed.includes(key);
   const ids = profiles.map((p) => p.id);
-  const label = ENV_LABEL[key];
+  const label = envLabel(key);
 
-  const groupCheck = el("input", { type: "checkbox", "aria-label": `${label} 그룹 전체 선택`, "data-focus-key": `group:${key}` });
+  const groupCheck = el("input", { type: "checkbox", "aria-label": t("list.groupSelect", { label }), "data-focus-key": `group:${key}` });
   setCheckbox(groupCheck, ids);
   groupCheck.disabled = running;
   groupCheck.addEventListener("change", () => toggleIds(ids, groupCheck.checked));
@@ -96,7 +106,7 @@ function groupBody(key, profiles, onEdit) {
   const toggle = el("button", { type: "button", class: "group-toggle", "aria-expanded": String(!isCollapsed), "data-focus-key": `toggle:${key}` }, [
     useIcon("i-chevron"),
     envBadge(key),
-    el("span", { class: "group-count", text: `${profiles.length}개` }),
+    el("span", { class: "group-count", text: t("list.groupCount", { n: profiles.length }) }),
   ]);
   toggle.addEventListener("click", () => {
     const now = getState().collapsed;

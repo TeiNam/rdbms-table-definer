@@ -1,18 +1,17 @@
 // 추가·편집 팝업 — 바깥 클릭으로 닫히지 않고(dialog 기본), 변경이 있으면 닫기 전에 확인한다.
 
 import { $, DEFAULT_PORT, getState, tauri } from "./state.js";
+import { t } from "./i18n.js";
 
 const { invoke } = tauri.core;
 const dialog = tauri.dialog;
 
 const MAX_TAG_LEN = 32; // Rust profile::MAX_TAG_LEN 과 같다
 const VERIFY_MODES = new Set(["verify-ca", "verify-full"]);
-// Rust profile::SSH_VERIFY_FULL_MSG 와 같은 문구
-const SSH_VERIFY_FULL_MSG = "SSH 터널에서는 호스트 이름 검증(verify-full)을 쓸 수 없습니다. verify-ca를 쓰세요.";
-const SECRET_LABEL = { keyFile: "키 암호 (있으면)", password: "SSH 비밀번호" };
+const SECRET_LABEL = { keyFile: "editor.sshSecretKey", password: "editor.sshSecretPassword" };
 const TAB_COPY = {
-  mysql: { target: "대상 DB", targetHelp: "쉼표 구분, 비우면 시스템 DB 제외 전체" },
-  postgres: { target: "대상 스키마", targetHelp: "쉼표 구분, 비우면 시스템 스키마 제외 전체" },
+  mysql: { target: "editor.targetMysql", targetHelp: "editor.targetMysqlHelp" },
+  postgres: { target: "editor.targetPg", targetHelp: "editor.targetPgHelp" },
 };
 
 const box = $("editor-dialog");
@@ -38,8 +37,8 @@ function renderTabs() {
   }
   for (const node of form.querySelectorAll("[data-db]")) node.hidden = node.dataset.db !== ed.dbTab;
   $("f-port").placeholder = DEFAULT_PORT[ed.dbTab];
-  $("f-target-label").textContent = TAB_COPY[ed.dbTab].target;
-  $("f-target-help").textContent = TAB_COPY[ed.dbTab].targetHelp;
+  $("f-target-label").textContent = t(TAB_COPY[ed.dbTab].target);
+  $("f-target-help").textContent = t(TAB_COPY[ed.dbTab].targetHelp);
 }
 
 function renderTags() {
@@ -51,7 +50,7 @@ function renderTags() {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "chip-remove";
-    remove.setAttribute("aria-label", `태그 ${tag} 삭제`);
+    remove.setAttribute("aria-label", t("editor.tagRemove", { tag }));
     remove.textContent = "×";
     remove.addEventListener("click", () => {
       setEd({ tags: ed.tags.filter((t) => t !== tag) });
@@ -65,15 +64,13 @@ function renderTags() {
 
 function renderEditor() {
   const editing = ed.editingId !== null;
-  $("editor-title").textContent = editing ? "프로필 편집" : "새 프로필";
+  $("editor-title").textContent = t(editing ? "editor.titleEdit" : "editor.titleNew");
   $("btn-delete").hidden = !editing;
   $("btn-clear-password").hidden = !editing;
   $("btn-clear-password").setAttribute("aria-pressed", String(ed.clearPassword));
-  $("f-password-help").textContent = ed.clearPassword
-    ? "저장하면 비밀번호가 빈 값으로 바뀝니다."
-    : editing
-      ? "비워 두면 저장된 비밀번호를 유지합니다."
-      : "키체인에 저장됩니다.";
+  $("f-password-help").textContent = t(
+    ed.clearPassword ? "editor.pwHelpClear" : editing ? "editor.pwHelpKeep" : "editor.pwHelpNew",
+  );
   renderTabs();
   renderTags();
   syncSshFields();
@@ -82,6 +79,9 @@ function renderEditor() {
 // ───────────── SSH 터널 ─────────────
 
 const sshOn = () => $("f-ssh-enabled").checked;
+// 저장된 SSH 접속을 쓰는지 (Task 9 에서 화면 선택이 생긴다)
+const sshSaved = () => sshOn() && form.querySelector('input[name="sshMode"]:checked')?.value === "saved";
+const sshManual = () => sshOn() && !sshSaved();
 const sshAuth = () => form.querySelector('input[name="sshAuth"]:checked').value;
 const sshFixedPort = () => form.querySelector('input[name="sshLocalPort"]:checked').value === "fixed";
 
@@ -91,10 +91,8 @@ function syncSshFields() {
   $("ssh-fields").hidden = !on;
   $("ssh-key-field").hidden = auth !== "keyFile";
   $("ssh-secret-field").hidden = auth === "agent";
-  $("f-ssh-secret-label").textContent = SECRET_LABEL[auth] ?? "";
-  $("f-ssh-secret-help").textContent = ed.editingId
-    ? "비워 두면 저장된 값을 유지합니다. 키체인에 저장됩니다."
-    : "키체인에 저장됩니다.";
+  $("f-ssh-secret-label").textContent = SECRET_LABEL[auth] ? t(SECRET_LABEL[auth]) : "";
+  $("f-ssh-secret-help").textContent = t(ed.editingId ? "editor.sshSecretHelpKeep" : "editor.sshSecretHelpNew");
   $("f-ssh-local-port").disabled = !sshFixedPort();
   // 터널은 127.0.0.1 로 접속하므로 인증서 호스트 이름 검증(verify-full)은 항상 실패한다
   const fullOption = $("f-sslmode").querySelector('option[value="verify-full"]');
@@ -102,7 +100,7 @@ function syncSshFields() {
   const note = $("f-sslmode-note");
   if (on && $("f-sslmode").value === "verify-full") {
     $("f-sslmode").value = "verify-ca";
-    note.textContent = SSH_VERIFY_FULL_MSG;
+    note.textContent = t("editor.sshVerifyFull");
     syncSslFields();
   }
   note.hidden = !on || !note.textContent;
@@ -117,34 +115,29 @@ async function chooseKeyFile() {
 // ───────────── 검증 ─────────────
 
 const RULES = {
-  "f-name": (v) => (v.trim() ? "" : "이름을 입력하세요"),
-  "f-endpoint": (v) => (v.trim() ? "" : "Endpoint 를 입력하세요"),
-  "f-user": (v) => (v.trim() ? "" : "User 를 입력하세요"),
-  "f-port": (v) => {
-    if (!v.trim()) return "";
-    const n = Number(v);
-    return Number.isInteger(n) && n >= 1 && n <= 65535 ? "" : "Port 는 1~65535 사이의 숫자여야 합니다";
-  },
-  "f-database": (v) =>
-    ed.dbTab !== "postgres" || v.trim() ? "" : "PostgreSQL 은 Database 를 입력해야 합니다",
+  "f-name": (v) => (v.trim() ? "" : t("err.name")),
+  "f-endpoint": (v) => (v.trim() ? "" : t("err.endpoint")),
+  "f-user": (v) => (v.trim() ? "" : t("err.user")),
+  "f-port": (v) => portError(v, t("label.port")),
+  "f-database": (v) => (ed.dbTab !== "postgres" || v.trim() ? "" : t("err.database")),
   "f-ssh-host": (v) => {
-    if (!sshOn()) return "";
-    if (!v.trim()) return "SSH 호스트를 입력하세요";
-    return v.trim().startsWith("-") ? "SSH 호스트는 '-' 로 시작할 수 없습니다" : "";
+    if (!sshManual()) return "";
+    if (!v.trim()) return t("err.sshHost");
+    return v.trim().startsWith("-") ? t("err.sshHostDash") : "";
   },
-  "f-ssh-port": (v) => (sshOn() ? portError(v, "SSH 포트") : ""),
-  "f-ssh-user": (v) => (sshOn() && v.trim().startsWith("-") ? "SSH 사용자는 '-' 로 시작할 수 없습니다" : ""),
-  "f-ssh-key": (v) => (sshOn() && sshAuth() === "keyFile" && !v ? "SSH 키 파일을 선택하세요" : ""),
+  "f-ssh-port": (v) => (sshManual() ? portError(v, t("label.sshPort")) : ""),
+  "f-ssh-user": (v) => (sshManual() && v.trim().startsWith("-") ? t("err.sshUserDash") : ""),
+  "f-ssh-key": (v) => (sshManual() && sshAuth() === "keyFile" && !v ? t("err.sshKey") : ""),
   "f-ssh-local-port": (v) => {
     if (!sshOn() || !sshFixedPort()) return "";
-    return v.trim() ? portError(v, "로컬 포트") : "고정 로컬 포트를 입력하세요";
+    return v.trim() ? portError(v, t("label.localPort")) : t("err.localPortRequired");
   },
 };
 
 function portError(v, label) {
   if (!v.trim()) return "";
   const n = Number(v);
-  return Number.isInteger(n) && n >= 1 && n <= 65535 ? "" : `${label}는 1~65535 사이의 숫자여야 합니다`;
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? "" : t("err.port", { label });
 }
 
 function validateField(id) {
@@ -174,7 +167,7 @@ function showErrorSummary(errors) {
     return;
   }
   const title = document.createElement("strong");
-  title.textContent = "저장하지 못했습니다";
+  title.textContent = t("editor.saveFailed");
   const list = document.createElement("ul");
   for (const err of errors) {
     const li = document.createElement("li");
@@ -208,7 +201,7 @@ function commitTagInput() {
     .filter((t) => [...t].length <= MAX_TAG_LEN)
     .reduce((tags, t) => (tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? tags : [...tags, t]), ed.tags);
   input.value = tooLong.join(", ");
-  $("f-tag-error").textContent = tooLong.length > 0 ? `태그는 ${MAX_TAG_LEN}자 이하여야 합니다` : "";
+  $("f-tag-error").textContent = tooLong.length > 0 ? t("err.tagTooLong", { n: MAX_TAG_LEN }) : "";
   if (accepted !== ed.tags) setEd({ tags: accepted });
   return tooLong.length === 0;
 }
@@ -328,11 +321,11 @@ export function openEditor(id) {
 
 async function requestClose() {
   if (snapshot() !== ed.snapshot) {
-    const ok = await dialog.ask("저장하지 않은 변경이 있습니다. 닫을까요?", {
-      title: "편집 닫기",
+    const ok = await dialog.ask(t("editor.closeAsk"), {
+      title: t("editor.closeTitle"),
       kind: "warning",
-      okLabel: "닫기",
-      cancelLabel: "계속 편집",
+      okLabel: t("editor.closeOk"),
+      cancelLabel: t("editor.closeKeep"),
     });
     if (!ok) return;
   }
@@ -372,11 +365,11 @@ async function save(event) {
 async function remove() {
   const p = getState().profiles.find((x) => x.id === ed.editingId);
   if (!p) return;
-  const ok = await dialog.ask(`"${p.name}" 프로필을 삭제할까요?\n키체인에 저장된 비밀번호도 함께 삭제됩니다.`, {
-    title: "프로필 삭제",
+  const ok = await dialog.ask(t("editor.deleteAsk", { name: p.name }), {
+    title: t("editor.deleteTitle"),
     kind: "warning",
-    okLabel: "삭제",
-    cancelLabel: "취소",
+    okLabel: t("editor.delete"),
+    cancelLabel: t("editor.cancel"),
   });
   if (!ok) return;
   try {
@@ -410,7 +403,7 @@ function onTabKey(event) {
 }
 
 async function chooseCaFile() {
-  const file = await dialog.open({ multiple: false, filters: [{ name: "PEM 인증서", extensions: ["pem", "crt", "cer"] }] });
+  const file = await dialog.open({ multiple: false, filters: [{ name: t("editor.pemFilter"), extensions: ["pem", "crt", "cer"] }] });
   if (typeof file === "string") $("f-sslca").value = file;
 }
 

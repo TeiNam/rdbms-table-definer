@@ -49,13 +49,13 @@
         <!-- 접속 목록 -->
         <section class="box list-box" aria-labelledby="list-title">
           <header class="box-head">
-            <h2 id="list-title">접속 목록 <span class="count" id="profile-count">0</span></h2>
-            <div class="segmented" role="radiogroup" aria-label="보기">
-              <label><input type="radio" name="view" value="env" checked /><span>환경별</span></label>
-              <label><input type="radio" name="view" value="all" /><span>전체</span></label>
+            <h2 id="list-title"><span data-i18n="list.title">접속 목록</span> <span class="count" id="profile-count">0</span></h2>
+            <div class="segmented" role="radiogroup" aria-label="보기" data-i18n-attr="aria-label:list.view">
+              <label><input type="radio" name="view" value="env" checked /><span data-i18n="list.viewEnv">환경별</span></label>
+              <label><input type="radio" name="view" value="all" /><span data-i18n="list.viewAll">전체</span></label>
             </div>
             <button type="button" class="btn" id="btn-new">
-              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>추가
+              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg><span data-i18n="list.add">추가</span>
             </button>
           </header>
 
@@ -63,27 +63,27 @@
             <table class="profiles" id="profiles-table">
               <thead>
                 <tr>
-                  <th class="col-check"><input type="checkbox" id="select-all" aria-label="전체 선택" /></th>
-                  <th class="col-name">이름</th>
-                  <th class="col-kind">기종</th>
-                  <th class="col-endpoint">엔드포인트</th>
+                  <th class="col-check"><input type="checkbox" id="select-all" aria-label="전체 선택" data-i18n-attr="aria-label:list.selectAll" /></th>
+                  <th class="col-name" data-i18n="list.colName">이름</th>
+                  <th class="col-kind" data-i18n="list.colKind">기종</th>
+                  <th class="col-endpoint" data-i18n="list.colEndpoint">엔드포인트</th>
                   <th class="col-port">PORT</th>
-                  <th class="col-tags">태그</th>
-                  <th class="col-edit"><span class="sr-only">편집</span></th>
+                  <th class="col-tags" data-i18n="list.colTags">태그</th>
+                  <th class="col-edit"><span class="sr-only" data-i18n="list.colEdit">편집</span></th>
                 </tr>
               </thead>
               <!-- tbody 는 js/list.js 가 그린다 (환경별 보기: 환경마다 tbody 하나) -->
             </table>
-            <p class="empty" id="profile-empty">저장된 접속이 없습니다. "추가"로 만드세요.</p>
+            <p class="empty" id="profile-empty" data-i18n="list.empty">저장된 접속이 없습니다. "추가"로 만드세요.</p>
           </div>
         </section>
 
         <!-- 저장 설정 -->
         <section class="box settings-box" aria-labelledby="settings-title">
-          <header class="box-head"><h2 id="settings-title">저장 설정</h2></header>
+          <header class="box-head"><h2 id="settings-title" data-i18n="run.title">저장 설정</h2></header>
           <div class="settings-grid">
             <div class="field">
-              <span class="label" id="fmt-label">저장 방식</span>
+              <span class="label" id="fmt-label" data-i18n="run.format">저장 방식</span>
               <div class="radios" role="radiogroup" aria-labelledby="fmt-label">
                 <label class="check"><input type="radio" name="outputFormat" value="markdown" checked />Markdown</label>
                 <label class="check"><input type="radio" name="outputFormat" value="excel" />Excel</label>
@@ -91,25 +91,25 @@
               </div>
             </div>
             <div class="field path-field">
-              <label for="output-dir">저장 경로</label>
+              <label for="output-dir" data-i18n="run.path">저장 경로</label>
               <div class="row">
                 <input id="output-dir" class="mono" readonly aria-describedby="output-dir-help" />
                 <button type="button" class="btn" id="btn-output-dir">
-                  <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>선택
+                  <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span data-i18n="run.choose">선택</span>
                 </button>
               </div>
-              <p class="help" id="output-dir-help">프로필마다 이 폴더 아래 &lt;프로필 이름&gt; 폴더가 만들어집니다.</p>
+              <p class="help" id="output-dir-help" data-i18n="run.pathHelp">프로필마다 이 폴더 아래 &lt;프로필 이름&gt; 폴더가 만들어집니다.</p>
             </div>
             <div class="run-actions">
               <div class="strict">
-                <label class="check"><input type="checkbox" id="strict" aria-describedby="strict-help" />경고가 있으면 실패로 처리 <span class="hint mono">strict</span></label>
-                <p class="help" id="strict-help">일부 테이블·뷰를 읽지 못해 정의서가 빠졌을 수 있으면, 파일은 저장하되 결과를 "실패"로 표시합니다.</p>
+                <label class="check"><input type="checkbox" id="strict" aria-describedby="strict-help" /><span data-i18n="run.strict">경고가 있으면 실패로 처리</span> <span class="hint mono">strict</span></label>
+                <p class="help" id="strict-help" data-i18n="run.strictHelp">일부 테이블·뷰를 읽지 못해 정의서가 빠졌을 수 있으면, 파일은 저장하되 결과를 "실패"로 표시합니다.</p>
               </div>
               <button type="button" class="btn btn-accent" id="btn-run-selected" disabled>
                 <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg><span id="run-selected-label">선택 0개 생성</span>
               </button>
               <button type="button" class="btn" id="btn-run-all" disabled>
-                <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>전체 생성
+                <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg><span data-i18n="run.all">전체 생성</span>
               </button>
             </div>
           </div>
@@ -122,7 +122,7 @@
       <header class="dialog-head">
         <h2 id="editor-title">새 프로필</h2>
       </header>
-      <div class="tabs" role="tablist" aria-label="DB 종류">
+      <div class="tabs" role="tablist" aria-label="DB 종류" data-i18n-attr="aria-label:editor.dbKind">
         <button type="button" class="tab" role="tab" id="tab-mysql" data-db="mysql" aria-controls="profile-form" aria-selected="true">MySQL</button>
         <button type="button" class="tab" role="tab" id="tab-postgres" data-db="postgres" aria-controls="profile-form" aria-selected="false" tabindex="-1">PostgreSQL</button>
       </div>
@@ -132,17 +132,17 @@
 
         <div class="grid-2">
           <div class="field">
-            <label for="f-name">이름</label>
+            <label for="f-name" data-i18n="editor.name">이름</label>
             <input id="f-name" name="name" required aria-describedby="f-name-error" autocomplete="off" />
             <p class="error" id="f-name-error"></p>
           </div>
           <div class="field">
-            <span class="label" id="env-label">환경</span>
+            <span class="label" id="env-label" data-i18n="editor.env">환경</span>
             <div class="segmented env-segmented" role="radiogroup" aria-labelledby="env-label">
               <label><input type="radio" name="environment" value="prd" /><span class="env-prd">prd</span></label>
               <label><input type="radio" name="environment" value="stg" /><span class="env-stg">stg</span></label>
               <label><input type="radio" name="environment" value="dev" /><span class="env-dev">dev</span></label>
-              <label><input type="radio" name="environment" value="" checked /><span>없음</span></label>
+              <label><input type="radio" name="environment" value="" checked /><span data-i18n="editor.envNone">없음</span></label>
             </div>
           </div>
         </div>
@@ -156,7 +156,7 @@
           <div class="field">
             <label for="f-port">Port</label>
             <input id="f-port" name="port" class="mono" inputmode="numeric" placeholder="3306" aria-describedby="f-port-help f-port-error" />
-            <p class="help" id="f-port-help">비우면 기본값</p>
+            <p class="help" id="f-port-help" data-i18n="editor.portHelp">비우면 기본값</p>
             <p class="error" id="f-port-error"></p>
           </div>
         </div>
@@ -187,17 +187,17 @@
             <p class="help" id="f-target-help">쉼표 구분, 비우면 전체</p>
           </div>
           <div class="field">
-            <label for="f-except">제외 테이블</label>
+            <label for="f-except" data-i18n="editor.except">제외 테이블</label>
             <input id="f-except" name="exceptTables" class="mono" aria-describedby="f-except-help" autocomplete="off" spellcheck="false" />
-            <p class="help" id="f-except-help">쉼표 구분, 와일드카드 %</p>
+            <p class="help" id="f-except-help" data-i18n="editor.exceptHelp">쉼표 구분, 와일드카드 %</p>
           </div>
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label for="f-sslmode">SSL 모드</label>
+            <label for="f-sslmode" data-i18n="editor.sslMode">SSL 모드</label>
             <select id="f-sslmode" name="sslMode">
-              <option value="">기본 (prefer)</option>
+              <option value="" data-i18n="editor.sslDefault">기본 (prefer)</option>
               <option value="disable">disable</option>
               <option value="prefer">prefer</option>
               <option value="require">require</option>
@@ -207,51 +207,51 @@
             <p class="help" id="f-sslmode-note" hidden></p>
           </div>
           <div class="field">
-            <label for="f-sslca">CA 파일</label>
+            <label for="f-sslca" data-i18n="editor.caFile">CA 파일</label>
             <div class="row">
               <input id="f-sslca" name="sslCa" class="mono" readonly aria-describedby="f-sslca-help" />
-              <button type="button" class="btn" id="btn-sslca" disabled>선택</button>
+              <button type="button" class="btn" id="btn-sslca" disabled data-i18n="run.choose">선택</button>
             </div>
-            <p class="help" id="f-sslca-help">verify-ca / verify-full 일 때만</p>
+            <p class="help" id="f-sslca-help" data-i18n="editor.caHelp">verify-ca / verify-full 일 때만</p>
           </div>
         </div>
 
         <div class="field">
-          <label class="check"><input type="checkbox" id="f-ssh-enabled" aria-controls="ssh-fields" />SSH 터널 사용 (bastion 경유)</label>
+          <label class="check"><input type="checkbox" id="f-ssh-enabled" aria-controls="ssh-fields" /><span data-i18n="editor.sshUse">SSH 터널 사용 (bastion 경유)</span></label>
         </div>
         <fieldset class="ssh-fields" id="ssh-fields" hidden>
-          <legend>SSH 터널</legend>
-          <p class="help">터널을 쓰면 위의 Endpoint·Port는 bastion에서 보이는 DB 주소입니다.</p>
+          <legend data-i18n="editor.sshLegend">SSH 터널</legend>
+          <p class="help" data-i18n="editor.sshHelp">터널을 쓰면 위의 Endpoint·Port는 bastion에서 보이는 DB 주소입니다.</p>
           <div class="grid-3">
             <div class="field">
-              <label for="f-ssh-host">SSH 호스트</label>
-              <input id="f-ssh-host" class="mono" placeholder="bastion.example.com 또는 ~/.ssh/config 별칭" aria-describedby="f-ssh-host-error" autocomplete="off" spellcheck="false" />
+              <label for="f-ssh-host" data-i18n="editor.sshHost">SSH 호스트</label>
+              <input id="f-ssh-host" class="mono" placeholder="bastion.example.com 또는 ~/.ssh/config 별칭" data-i18n-attr="placeholder:editor.sshHostPh" aria-describedby="f-ssh-host-error" autocomplete="off" spellcheck="false" />
               <p class="error" id="f-ssh-host-error"></p>
             </div>
             <div class="field">
-              <label for="f-ssh-port">SSH 포트</label>
+              <label for="f-ssh-port" data-i18n="editor.sshPort">SSH 포트</label>
               <input id="f-ssh-port" class="mono" inputmode="numeric" placeholder="22" aria-describedby="f-ssh-port-error" />
               <p class="error" id="f-ssh-port-error"></p>
             </div>
             <div class="field">
-              <label for="f-ssh-user">SSH 사용자</label>
-              <input id="f-ssh-user" class="mono" placeholder="비우면 ssh 기본값" aria-describedby="f-ssh-user-error" autocomplete="off" spellcheck="false" />
+              <label for="f-ssh-user" data-i18n="editor.sshUser">SSH 사용자</label>
+              <input id="f-ssh-user" class="mono" placeholder="비우면 ssh 기본값" data-i18n-attr="placeholder:editor.sshUserPh" aria-describedby="f-ssh-user-error" autocomplete="off" spellcheck="false" />
               <p class="error" id="f-ssh-user-error"></p>
             </div>
           </div>
           <div class="field">
-            <span class="label" id="ssh-auth-label">인증</span>
+            <span class="label" id="ssh-auth-label" data-i18n="editor.sshAuth">인증</span>
             <div class="segmented" role="radiogroup" aria-labelledby="ssh-auth-label">
-              <label><input type="radio" name="sshAuth" value="agent" checked /><span>ssh-agent·config</span></label>
-              <label><input type="radio" name="sshAuth" value="keyFile" /><span>키 파일</span></label>
-              <label><input type="radio" name="sshAuth" value="password" /><span>비밀번호</span></label>
+              <label><input type="radio" name="sshAuth" value="agent" checked /><span data-i18n="editor.sshAuthAgent">ssh-agent·config</span></label>
+              <label><input type="radio" name="sshAuth" value="keyFile" /><span data-i18n="editor.sshAuthKey">키 파일</span></label>
+              <label><input type="radio" name="sshAuth" value="password" /><span data-i18n="editor.sshAuthPassword">비밀번호</span></label>
             </div>
           </div>
           <div class="field" id="ssh-key-field" hidden>
-            <label for="f-ssh-key">키 파일</label>
+            <label for="f-ssh-key" data-i18n="editor.sshKeyFile">키 파일</label>
             <div class="row">
               <input id="f-ssh-key" class="mono" readonly aria-describedby="f-ssh-key-error" />
-              <button type="button" class="btn" id="btn-ssh-key">선택</button>
+              <button type="button" class="btn" id="btn-ssh-key" data-i18n="run.choose">선택</button>
             </div>
             <p class="error" id="f-ssh-key-error"></p>
           </div>
@@ -261,45 +261,45 @@
             <p class="help" id="f-ssh-secret-help">키체인에 저장됩니다.</p>
           </div>
           <div class="field">
-            <span class="label" id="ssh-port-label">로컬 포트</span>
+            <span class="label" id="ssh-port-label" data-i18n="editor.sshLocalPort">로컬 포트</span>
             <div class="row">
               <div class="segmented" role="radiogroup" aria-labelledby="ssh-port-label">
-                <label><input type="radio" name="sshLocalPort" value="auto" checked /><span>자동 할당</span></label>
-                <label><input type="radio" name="sshLocalPort" value="fixed" /><span>고정</span></label>
+                <label><input type="radio" name="sshLocalPort" value="auto" checked /><span data-i18n="editor.sshPortAuto">자동 할당</span></label>
+                <label><input type="radio" name="sshLocalPort" value="fixed" /><span data-i18n="editor.sshPortFixed">고정</span></label>
               </div>
-              <input id="f-ssh-local-port" class="mono port-input" inputmode="numeric" placeholder="15432" aria-label="고정 로컬 포트" aria-describedby="f-ssh-local-port-error" disabled />
+              <input id="f-ssh-local-port" class="mono port-input" inputmode="numeric" placeholder="15432" aria-label="고정 로컬 포트" data-i18n-attr="aria-label:editor.sshPortFixedLabel" aria-describedby="f-ssh-local-port-error" disabled />
             </div>
-            <p class="help">자동이면 실행할 때마다 비어 있는 포트를 골라 세션끼리 겹치지 않습니다.</p>
+            <p class="help" data-i18n="editor.sshPortHelp">자동이면 실행할 때마다 비어 있는 포트를 골라 세션끼리 겹치지 않습니다.</p>
             <p class="error" id="f-ssh-local-port-error"></p>
           </div>
         </fieldset>
 
         <div class="field">
-          <label for="f-tag-input">태그</label>
+          <label for="f-tag-input" data-i18n="editor.tags">태그</label>
           <div class="tag-input">
-            <ul class="chips" id="tag-chips" aria-label="태그 목록"></ul>
+            <ul class="chips" id="tag-chips" aria-label="태그 목록" data-i18n-attr="aria-label:editor.tagList"></ul>
             <input id="f-tag-input" autocomplete="off" spellcheck="false" aria-describedby="f-tag-help f-tag-error" />
           </div>
-          <p class="help" id="f-tag-help">Enter 또는 쉼표로 추가 (예: shop, 정산)</p>
+          <p class="help" id="f-tag-help" data-i18n="editor.tagHelp">Enter 또는 쉼표로 추가 (예: shop, 정산)</p>
           <p class="error" id="f-tag-error"></p>
         </div>
 
-        <label class="check" data-db="mysql"><input type="checkbox" id="f-skipdefiner" name="skipDefiner" />skip-definer (SQL 출력에서 DEFINER 절 제거)</label>
+        <label class="check" data-db="mysql"><input type="checkbox" id="f-skipdefiner" name="skipDefiner" /><span data-i18n="editor.skipDefiner">skip-definer (SQL 출력에서 DEFINER 절 제거)</span></label>
       </form>
 
       <footer class="dialog-foot">
         <div class="row">
           <button type="button" class="btn btn-danger" id="btn-delete" hidden>
-            <svg class="icon" aria-hidden="true"><use href="#i-trash" /></svg>삭제
+            <svg class="icon" aria-hidden="true"><use href="#i-trash" /></svg><span data-i18n="editor.delete">삭제</span>
           </button>
           <button type="button" class="btn" id="btn-clear-password" hidden>
-            <svg class="icon" aria-hidden="true"><use href="#i-eraser" /></svg>비밀번호 비우기
+            <svg class="icon" aria-hidden="true"><use href="#i-eraser" /></svg><span data-i18n="editor.clearPassword">비밀번호 비우기</span>
           </button>
         </div>
         <div class="row">
-          <button type="button" class="btn" id="btn-cancel">취소</button>
+          <button type="button" class="btn" id="btn-cancel" data-i18n="editor.cancel">취소</button>
           <button type="submit" form="profile-form" class="btn btn-accent" id="btn-save">
-            <svg class="icon" aria-hidden="true"><use href="#i-save" /></svg>저장
+            <svg class="icon" aria-hidden="true"><use href="#i-save" /></svg><span data-i18n="editor.save">저장</span>
           </button>
         </div>
       </footer>
@@ -308,15 +308,15 @@
     <!-- 실행 로그 팝업: 실행 중에는 닫을 수 없고, 끝나도 자동으로 닫지 않는다 -->
     <dialog id="log-dialog" class="dialog log-dialog" aria-labelledby="log-title">
       <header class="dialog-head">
-        <h2 id="log-title">정의서 생성</h2>
+        <h2 id="log-title" data-i18n="log.title">정의서 생성</h2>
         <span class="progress" id="progress" role="status" aria-atomic="true"></span>
       </header>
       <div class="dialog-body">
-        <div class="log-body mono" id="log-body" tabindex="0" aria-label="실행 로그 내용"></div>
+        <div class="log-body mono" id="log-body" tabindex="0" aria-label="실행 로그 내용" data-i18n-attr="aria-label:log.body"></div>
       </div>
       <footer class="dialog-foot">
-        <span class="help" id="log-hint">실행이 끝나면 닫을 수 있습니다.</span>
-        <button type="button" class="btn" id="btn-log-close" disabled>닫기</button>
+        <span class="help" id="log-hint" data-i18n="log.hintRunning">실행이 끝나면 닫을 수 있습니다.</span>
+        <button type="button" class="btn" id="btn-log-close" disabled data-i18n="log.close">닫기</button>
       </footer>
     </dialog>
   </body>
