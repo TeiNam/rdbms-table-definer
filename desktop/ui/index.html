@@ -90,7 +90,6 @@
                 <label class="check"><input type="radio" name="outputFormat" value="sql" />SQL</label>
               </div>
             </div>
-            <label class="check strict"><input type="checkbox" id="strict" />strict (경고가 있으면 실패로 처리)</label>
             <div class="field path-field">
               <label for="output-dir">저장 경로</label>
               <div class="row">
@@ -101,7 +100,11 @@
               </div>
               <p class="help" id="output-dir-help">프로필마다 이 폴더 아래 &lt;프로필 이름&gt; 폴더가 만들어집니다.</p>
             </div>
-            <div class="row run-actions">
+            <div class="run-actions">
+              <div class="strict">
+                <label class="check"><input type="checkbox" id="strict" aria-describedby="strict-help" />경고가 있으면 실패로 처리 <span class="hint mono">strict</span></label>
+                <p class="help" id="strict-help">일부 테이블·뷰를 읽지 못해 정의서가 빠졌을 수 있으면, 파일은 저장하되 결과를 "실패"로 표시합니다.</p>
+              </div>
               <button type="button" class="btn btn-accent" id="btn-run-selected" disabled>
                 <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg><span id="run-selected-label">선택 0개 생성</span>
               </button>

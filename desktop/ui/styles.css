@@ -327,17 +327,18 @@ td.col-tags .chips { flex-wrap: nowrap; overflow: hidden; }
 .empty.error { color: var(--color-destructive); }
 
 /* ───── 저장 설정 박스 ───── */
-.settings-grid {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-areas: "fmt strict" "path path" "actions actions";
-  gap: var(--space-3) var(--space-6);
-  align-items: end;
+.settings-grid { display: flex; flex-direction: column; gap: var(--space-4); }
+/* 실행 줄: 왼쪽은 실행 옵션(strict), 오른쪽은 생성 버튼 — 구분선으로 저장 설정과 나눈다 */
+.run-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
 }
-.settings-grid > .field:first-child { grid-area: fmt; }
-.strict { grid-area: strict; padding-bottom: 6px; }
-.path-field { grid-area: path; }
-.run-actions { grid-area: actions; justify-content: flex-end; }
+.strict { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; margin-right: var(--space-4); }
+.strict .help { padding-left: 24px; }
+.hint { padding: 0 6px; border-radius: 4px; background: var(--color-muted); color: var(--color-muted-foreground); font-size: 12px; line-height: 18px; }
 
 /* ───── 팝업 ───── */
 .dialog {
