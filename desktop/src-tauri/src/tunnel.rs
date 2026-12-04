@@ -95,6 +95,7 @@ pub async fn open_tunnel(
         profile_id,
         emit,
         READY_TIMEOUT,
+        &[],
     )
     .await
 }
@@ -110,6 +111,8 @@ pub(crate) async fn open_tunnel_with(
     profile_id: &str,
     emit: Emit<'_>,
     timeout: Duration,
+    // 테스트용 추가 ssh 옵션 (host 앞에 넣는다) — 예: 사용자 known_hosts 를 건드리지 않게
+    extra: &[OsString],
 ) -> Result<Tunnel, String> {
     let secret = secret.filter(|s| !s.is_empty());
     let envs = secret.map(|s| askpass_env(s, exe)).unwrap_or_default();
@@ -125,7 +128,9 @@ pub(crate) async fn open_tunnel_with(
             Some(p) => p,
             None => pick_free_port().map_err(|e| format!("로컬 포트를 고르지 못했습니다: {e}"))?,
         };
-        let args = ssh_args(t, db_host, db_port, port, secret.is_some());
+        let mut args = ssh_args(t, db_host, db_port, port, secret.is_some());
+        let host_at = args.len() - 1;
+        args.splice(host_at..host_at, extra.iter().cloned());
         match attempt(ssh_bin, &args, &envs, port, profile_id, emit, timeout).await {
             Ok(tunnel) => return Ok(tunnel),
             // 고른 포트를 그 사이 다른 프로세스가 잡은 경우 — 자동 포트만 다시 시도
@@ -311,6 +316,7 @@ mod tests {
             "1",
             &emit,
             READY_TIMEOUT,
+            &[],
         )
         .await
         .err()
@@ -337,6 +343,7 @@ mod tests {
             "1",
             &emit,
             READY_TIMEOUT,
+            &[],
         )
         .await
         .err()
@@ -369,6 +376,7 @@ mod tests {
             "1",
             &emit,
             READY_TIMEOUT,
+            &[],
         )
         .await
         .err()
@@ -399,6 +407,7 @@ mod tests {
             "1",
             &emit,
             Duration::from_millis(600),
+            &[],
         )
         .await
         .err()
@@ -415,6 +424,127 @@ mod tests {
             .unwrap()
             .success();
         assert!(!alive, "ssh 프로세스가 남아 있음");
+    }
+
+    /// 실제 sshd·MySQL 로 확인하는 종단 테스트 — `TD_E2E_*` 환경변수가 있을 때만 의미가 있다.
+    /// 실행: README 의 Docker 절차 참고, `cargo test --lib -- --ignored tunnel_e2e`
+    #[tokio::test]
+    #[ignore]
+    async fn tunnel_e2e_against_env() {
+        use crate::args::{OutputFormat, Via, build_args};
+        use crate::profile::{DbKind, Profile};
+        use crate::runner::run_one;
+        let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} 필요"));
+        let ssh_port: u16 = var("TD_E2E_SSH_PORT").parse().unwrap();
+        let exe = PathBuf::from(var("TD_E2E_ASKPASS_EXE"));
+        let cli = PathBuf::from(var("TD_E2E_CLI"));
+        let db_host = var("TD_E2E_DB_HOST");
+        // 사용자 ~/.ssh/known_hosts 와 config 를 건드리지 않는다
+        let extra: Vec<OsString> = ["-F", "none", "-o"]
+            .iter()
+            .map(OsString::from)
+            .chain([format!("UserKnownHostsFile={}", var("TD_E2E_KNOWN_HOSTS")).into()])
+            .collect();
+        let tunnel = |auth, key: Option<String>| SshTunnel {
+            host: "127.0.0.1".into(),
+            port: Some(ssh_port),
+            user: Some(var("TD_E2E_SSH_USER")),
+            auth,
+            key_file: key.map(PathBuf::from),
+            local_port: None,
+        };
+        let events = Mutex::new(Vec::new());
+        let emit = |e| events.lock().unwrap().push(e);
+        let open = |t: SshTunnel, secret: Option<String>| {
+            let (db_host, exe, extra, emit) = (db_host.clone(), exe.clone(), extra.clone(), &emit);
+            async move {
+                open_tunnel_with(
+                    &super::ssh_binary(),
+                    &t,
+                    &db_host,
+                    3306,
+                    secret.as_deref(),
+                    &exe,
+                    "e2e",
+                    emit,
+                    READY_TIMEOUT,
+                    &extra,
+                )
+                .await
+            }
+        };
+
+        // ① 비밀번호(askpass) 로 터널 → CLI 실행 → 파일 이름이 라벨대로
+        let pw = open(
+            tunnel(SshAuth::Password, None),
+            Some(var("TD_E2E_SSH_PASSWORD")),
+        )
+        .await
+        .expect("비밀번호 터널");
+        // ② 동시에 암호 없는 키(BatchMode) 터널 — 포트가 겹치지 않아야 한다
+        let key = open(tunnel(SshAuth::KeyFile, Some(var("TD_E2E_SSH_KEY"))), None)
+            .await
+            .expect("키 터널");
+        assert_ne!(pw.local_port, key.local_port);
+        // ③ 암호 걸린 키(askpass 로 passphrase)
+        let enc = open(
+            tunnel(SshAuth::KeyFile, Some(var("TD_E2E_SSH_KEY_ENC"))),
+            Some(var("TD_E2E_SSH_KEY_PASS")),
+        )
+        .await
+        .expect("암호 키 터널");
+        assert!(enc.local_port != pw.local_port && enc.local_port != key.local_port);
+
+        let out = tempfile::tempdir().unwrap();
+        let profile = Profile {
+            id: "e2e".into(),
+            name: "e2e".into(),
+            db_type: DbKind::Mysql,
+            endpoint: db_host.clone(),
+            port: None,
+            user: "root".into(),
+            database: None,
+            target_db: "shop".into(),
+            except_tables: String::new(),
+            ssl_mode: None,
+            ssl_ca: None,
+            skip_definer: false,
+            environment: None,
+            tags: Vec::new(),
+            ssh: None,
+        };
+        let via = Via {
+            local_port: pw.local_port,
+            label: crate::ssh::source_label(&profile),
+        };
+        let args = build_args(&profile, OutputFormat::Excel, false, out.path(), Some(&via));
+        let code = run_one(&cli, &args, &var("TD_E2E_DB_PASSWORD"), "e2e", &emit)
+            .await
+            .unwrap();
+        assert_eq!(code, 0, "CLI 실패: {:?}", lines(&events));
+        assert!(
+            out.path().join(format!("{db_host}.xlsx")).exists(),
+            "파일 이름이 라벨과 다름"
+        );
+
+        let ports = [pw.local_port, key.local_port, enc.local_port];
+        pw.close("e2e", &emit).await;
+        key.close("e2e", &emit).await;
+        enc.close("e2e", &emit).await;
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(
+            ports.iter().all(|p| crate::ssh::port_available(*p)),
+            "닫은 터널 포트가 남아 있음"
+        );
+
+        // ④ 틀린 비밀번호는 빠르게 실패
+        let started = std::time::Instant::now();
+        let err = open(tunnel(SshAuth::Password, None), Some("wrong".into()))
+            .await
+            .err()
+            .expect("틀린 비밀번호가 통과함");
+        assert!(started.elapsed() < Duration::from_secs(15), "{err}");
+        assert!(err.contains("SSH 터널 실패"), "{err}");
     }
 
     /// python3 가 있으면 -L 포트를 실제로 열어 주는 가짜 ssh 로 성공 경로와 close 를 확인
@@ -446,6 +576,7 @@ mod tests {
             "1",
             &emit,
             READY_TIMEOUT,
+            &[],
         )
         .await
         .unwrap();

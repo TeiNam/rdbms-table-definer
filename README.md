@@ -142,6 +142,14 @@ CLI와 같은 입력을 폼으로 채워 실행하는 Tauri 데스크톱 앱입�
   - 추가·편집 창은 바깥을 클릭해도 닫히지 않습니다. 입력하던 내용이 있으면 취소나 Esc를 눌렀을 때 한 번 확인합니다.
   - 실행 로그 창은 생성할 때만 뜹니다. 실행 중에는 닫을 수 없고, 끝나도 자동으로 닫히지 않으므로 직접 "닫기"를 눌러야 합니다.
 - **테마**: OS의 다크/라이트 설정을 자동으로 따릅니다.
+- **SSH 터널(bastion)**: 편집 창에서 "SSH 터널 사용"을 켜면 실행 직전에 앱이 시스템 `ssh`(OpenSSH)로 로컬 포워딩을 열고, 끝나면 닫습니다.
+  - 터널을 쓰면 프로필의 Endpoint·Port는 **bastion에서 보이는 DB 주소**입니다.
+  - 인증: ssh-agent·`~/.ssh/config`(별칭·ProxyJump 포함), 키 파일, SSH 비밀번호. 비밀번호와 키 암호는 키체인에 저장하고, 실행할 때 `SSH_ASKPASS`로 ssh에 넘깁니다. 명령줄 인자에는 나타나지 않습니다.
+  - 로컬 포트: 기본은 실행할 때마다 비어 있는 포트를 자동으로 할당해 세션끼리 겹치지 않습니다. 고정 포트를 지정할 수도 있습니다. 포워딩은 항상 `127.0.0.1`에만 열립니다.
+  - 호스트 키: 처음 보는 서버는 자동으로 신뢰해 `known_hosts`에 추가하고(`StrictHostKeyChecking=accept-new`), 이후 키가 바뀌면 거부합니다.
+  - 터널에서는 SSL 모드 `verify-full`을 쓸 수 없습니다. CLI가 127.0.0.1로 접속하므로 인증서 호스트 이름이 맞지 않습니다. 대신 `verify-ca`를 쓰세요.
+  - 결과 파일 이름은 `--source-label`로 원래 DB 주소를 넘기므로, 직접 접속했을 때와 같습니다.
+  - macOS에서 Docker sshd·MySQL로 확인했습니다. Windows 내장 OpenSSH의 `SSH_ASKPASS` 동작은 확인하지 못했습니다.
 
 ### 실행·빌드
 
@@ -159,6 +167,8 @@ npm run tauri build   # 설치 파일 생성
 ```
 
 ### 검증 범위와 주의
+
+- SSH 터널 종단 테스트는 `desktop/src-tauri/src/tunnel.rs`의 `tunnel_e2e_against_env`를 보세요. `TD_E2E_*` 환경변수(sshd 포트·사용자·비밀번호·키, DB 호스트·비밀번호, askpass로 쓸 앱 실행 파일, CLI 경로, 임시 known_hosts)를 주고 `cargo test --lib -- --ignored tunnel_e2e`로 실행합니다. 사용자 `~/.ssh/known_hosts`와 config는 건드리지 않습니다.
 
 - macOS에서 확인한 범위:
   - 앱 빌드와 실행, 실제 키체인 저장·조회·삭제
