@@ -27,6 +27,7 @@ MySQL 및 PostgreSQL 테이블 정의서를 Excel(.xlsx), Markdown(.md), SQL(.sq
   - [검증 범위와 주의](#검증-범위와-주의)
 - [설치](#설치)
   - [릴리즈 바이너리 (권장)](#릴리즈-바이너리-권장)
+  - [데스크톱 앱 설치 파일](#데스크톱-앱-설치-파일)
   - [소스에서 빌드](#소스에서-빌드)
 - [사용법](#사용법)
   - [CLI 플래그](#cli-플래그)
@@ -116,7 +117,7 @@ DB 접속 정보를 한 번 저장해 두면 환경(prd / stg / dev)별로 묶�
   - 시작할 때 자동 확인은 기본으로 켜져 있습니다. 새 버전이 있을 때만 상단에 표시가 뜹니다.
   - 바깥으로 나가는 요청은 GitHub API 하나이며, 개인 정보는 보내지 않습니다.
   - 저장소가 private 이면 로그인 없는 GitHub API 로는 릴리즈를 볼 수 없어 확인이 실패로 표시됩니다(자동 확인은 조용히 넘어갑니다).
-  - 지금 릴리즈에는 CLI 압축 파일만 올라가고, 데스크톱 설치 파일은 아직 없습니다.
+  - 릴리즈에 데스크톱 설치 파일이 함께 올라갑니다 ([설치 절 참고](#데스크톱-앱-설치-파일)).
 - **SSH 접속 관리**
   - 같은 bastion을 여러 DB가 쓰면, bastion 정보를 메뉴의 "SSH 접속 관리…"에 한 번만 저장해 두세요.
   - 프로필의 SSH 영역에서 "저장된 접속"을 고르면 그 접속을 **가리킵니다(참조)**. 접속 정보나 비밀번호를 바꾸면 그 접속을 쓰는 모든 프로필에 바로 반영됩니다.
@@ -166,6 +167,28 @@ npm run tauri build   # 설치 파일 생성
 | macOS | x86_64 | `td-export-macos-x86_64.tar.gz` |
 | macOS | aarch64 (Apple Silicon) | `td-export-macos-aarch64.tar.gz` |
 | Windows | x86_64 | `td-export-windows-x86_64.zip` |
+
+### 데스크톱 앱 설치 파일
+
+릴리즈마다 서명하지 않은 Table Definer 설치 파일도 함께 올라갑니다. 버전은 CLI 와 같습니다.
+
+| 플랫폼 | 파일 |
+|--------|------|
+| macOS (Apple Silicon) | `Table.Definer_<버전>_aarch64.dmg` |
+| Windows x86_64 | `Table.Definer_<버전>_x64_en-US.msi` 또는 `Table.Definer_<버전>_x64-setup.exe` |
+| Linux x86_64 | `.AppImage`, `.deb`, `.rpm` |
+
+코드 서명을 하지 않았기 때문에 처음 실행할 때 OS 가 경고합니다.
+
+- **macOS**: "Table Definer이(가) 손상되었기 때문에 열 수 없습니다" 또는 "확인할 수 없습니다"가 뜰 수 있습니다. `.dmg` 에서 앱을 `응용 프로그램`으로 옮긴 뒤 격리(quarantine) 속성을 한 번 지우면 됩니다.
+
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Table Definer.app"
+  ```
+
+  이후로는 그냥 열립니다. 새 버전을 설치할 때마다 한 번씩 다시 실행하세요. Intel Mac 용은 아직 빌드하지 않습니다.
+- **Windows**: SmartScreen 이 "Windows의 PC 보호" 를 띄우면 **추가 정보 → 실행**을 누르세요.
+- **Linux**: AppImage 는 `chmod +x Table.Definer_*.AppImage` 로 실행 권한을 주거나, `.deb` / `.rpm` 패키지로 설치하세요.
 
 ### 소스에서 빌드
 
@@ -355,9 +378,9 @@ cargo audit                                             # 4. 보안 감사
 ### CI/CD
 
 - **CI**: `cargo fmt` / `clippy` / `test` / `cargo-llvm-cov` (65% 라인 커버리지 게이트, DB 접속 필요 파일 제외) / `cargo audit` — Rust 1.100과 stable 매트릭스
-- **Release**: `main` 브랜치에 push 시 자동으로 patch 버전 bump + 4개 플랫폼(linux/macos×2/windows) 바이너리 빌드 + GitHub Release 생성
+- **Release**: `main` 브랜치에 push 시 자동으로 patch 버전 bump + 4개 플랫폼(linux/macos×2/windows) CLI 바이너리 빌드 + 데스크톱 설치 파일(macOS aarch64/Windows/Linux) 빌드 + GitHub Release 생성
   - 다음 번호의 태그가 이미 있으면 건너뜁니다(예: 고아 태그 `v0.1.53` → `v0.1.54`). main 과 태그는 `--atomic` 으로 함께 푸시하고, 릴리즈 실행은 하나씩 차례로 돕니다.
-  - 데스크톱 앱(`desktop/**`)이나 문서만 바뀐 push 는 릴리즈하지 않습니다.
+  - 문서만 바뀐 push 는 릴리즈하지 않습니다.
 
 ## 원본(Go)과의 주요 차이점
 
