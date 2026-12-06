@@ -15,7 +15,6 @@ on:
       - "**/*.md"
       - "LICENSE"
       - ".gitignore"
-      - "desktop/**"
 
 permissions:
   contents: write
@@ -165,10 +164,73 @@ jobs:
           path: ${{ matrix.archive }}
           if-no-files-found: error
 
+  # 2-1단계: 데스크톱 앱(Tauri) 설치 파일 빌드. 코드 서명은 하지 않는다 (README 설치 절 참고)
+  desktop:
+    name: Desktop ${{ matrix.os }}
+    needs: bump
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # shortcut: macOS 는 Apple Silicon 만 빌드한다 — prepare-sidecar 가 host triple 기준이라 Intel 은 Intel 러너가 필요
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.bump.outputs.new_tag }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      # Tauri 2 Linux 사전 요구 패키지 (https://v2.tauri.app/start/prerequisites/)
+      - name: Install Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: npm ci
+        working-directory: desktop
+        run: npm ci
+
+      # 버전은 bump 잡이 올린 desktop/src-tauri/Cargo.toml 을 따른다 (tauri.conf.json 에 version 없음)
+      - name: Build installers
+        working-directory: desktop
+        run: npm run tauri build
+
+      # 번들 디렉터리 구조를 버리고 설치 파일만 한 폴더로 모은다 (.app 디렉터리는 .dmg 에 들어 있음)
+      - name: Collect installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist
+          b=desktop/src-tauri/target/release/bundle
+          files=("$b"/dmg/*.dmg "$b"/msi/*.msi "$b"/nsis/*.exe "$b"/deb/*.deb "$b"/rpm/*.rpm "$b"/appimage/*.AppImage)
+          [ ${#files[@]} -gt 0 ] || { echo "설치 파일이 없음" >&2; exit 1; }
+          cp "${files[@]}" dist/
+          ls -l dist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
   # 3단계: 모든 바이너리를 모아 GitHub Release 생성
   publish:
     name: Publish release
-    needs: [bump, build]
+    needs: [bump, build, desktop]
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts

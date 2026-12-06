@@ -27,6 +27,7 @@ A tool that exports MySQL and PostgreSQL table definitions to Excel (.xlsx), Mar
   - [Verification Scope and Caveats](#verification-scope-and-caveats)
 - [Installation](#installation)
   - [Release Binaries (Recommended)](#release-binaries-recommended)
+  - [Desktop App Installers](#desktop-app-installers)
   - [Build from Source](#build-from-source)
 - [Usage](#usage)
   - [CLI Flags](#cli-flags)
@@ -116,7 +117,7 @@ Save your database connections once, group them by environment (prd / stg / dev)
   - The automatic check at startup is on by default. A badge appears at the top only when there is a new version.
   - The only outbound request is to the GitHub API, and no personal information is sent.
   - If the repository is private, the unauthenticated GitHub API cannot see releases, so the check is shown as failed (the automatic check fails silently).
-  - Currently only CLI archives are attached to releases. There are no desktop installers yet.
+  - Releases include desktop installers ([see Installation](#desktop-app-installers)).
 - **SSH Connections**
   - If several databases share the same bastion, save the bastion details once under "SSH Connections…" in the menu.
   - If you choose "Saved connection" in a profile's SSH section, the profile **points to (references)** that connection. When you change the connection details or password, the change applies immediately to every profile that uses it.
@@ -166,6 +167,28 @@ Download the build for your platform from [GitHub Releases](../../releases):
 | macOS | x86_64 | `td-export-macos-x86_64.tar.gz` |
 | macOS | aarch64 (Apple Silicon) | `td-export-macos-aarch64.tar.gz` |
 | Windows | x86_64 | `td-export-windows-x86_64.zip` |
+
+### Desktop App Installers
+
+Each release also attaches unsigned Table Definer installers. The version is the same as the CLI.
+
+| Platform | File |
+|----------|------|
+| macOS (Apple Silicon) | `Table.Definer_<version>_aarch64.dmg` |
+| Windows x86_64 | `Table.Definer_<version>_x64_en-US.msi` or `Table.Definer_<version>_x64-setup.exe` |
+| Linux x86_64 | `.AppImage`, `.deb`, `.rpm` |
+
+The installers are not code-signed, so the OS warns you on first launch:
+
+- **macOS**: You may see "Table Definer is damaged and can't be opened" or "cannot be verified". Drag the app from the `.dmg` to `Applications`, then remove the quarantine attribute once:
+
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Table Definer.app"
+  ```
+
+  After that, the app opens normally. Do this again after installing each new version. Intel Macs are not built yet.
+- **Windows**: When SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
+- **Linux**: Make the AppImage executable with `chmod +x Table.Definer_*.AppImage`, or install the `.deb` / `.rpm` package.
 
 ### Build from Source
 
@@ -355,9 +378,9 @@ cargo audit                                             # 4. Security audit
 ### CI/CD
 
 - **CI**: `cargo fmt` / `clippy` / `test` / `cargo-llvm-cov` (65% line coverage gate, excluding files that need a database connection) / `cargo audit`, on a matrix of Rust 1.100 and stable
-- **Release**: On every push to the `main` branch, automatically bumps the patch version, builds binaries for 4 platforms (linux/macos×2/windows), and creates a GitHub Release
+- **Release**: On every push to the `main` branch, automatically bumps the patch version, builds CLI binaries for 4 platforms (linux/macos×2/windows) and desktop installers (macOS aarch64, Windows, Linux), and creates a GitHub Release
   - If a tag with the next number already exists, it is skipped (for example, with an orphan tag `v0.1.53`, the next release is `v0.1.54`). `main` and the tag are pushed together with `--atomic`, and release runs execute one at a time.
-  - A push that changes only the desktop app (`desktop/**`) or docs does not trigger a release.
+  - A push that changes only docs does not trigger a release.
 
 ## Key Differences from the Original (Go)
 
