@@ -15,6 +15,7 @@ on:
       - "**/*.md"
       - "LICENSE"
       - ".gitignore"
+      - "docs/**"
 
 permissions:
   contents: write
