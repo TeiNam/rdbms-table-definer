@@ -7,11 +7,13 @@ on:
       - "**/*.md"
       - "LICENSE"
       - ".gitignore"
+      - "docs/**"
   pull_request:
     paths-ignore:
       - "**/*.md"
       - "LICENSE"
       - ".gitignore"
+      - "docs/**"
 
 jobs:
   # 체크 잡: 포맷, 린트, 테스트, 커버리지를 MSRV(1.100)와 stable 매트릭스에서 수행
