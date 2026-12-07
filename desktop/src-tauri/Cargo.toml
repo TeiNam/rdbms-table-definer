@@ -1,6 +1,6 @@
 [package]
 name = "td-export-desktop"
-version = "0.1.56"
+version = "0.1.57"
 description = "td-export 데스크톱 GUI"
 edition = "2024"
 rust-version = "1.100"
