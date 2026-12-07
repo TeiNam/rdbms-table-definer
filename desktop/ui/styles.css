@@ -44,6 +44,8 @@
   --radius-lg: 10px;
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.45);
   --transition: 200ms ease-out;
+  --transition-press: 100ms ease-out;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
   --font-sans: "IBM Plex Sans", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
@@ -248,7 +250,7 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; accent-
   font: 500 14px/1 var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--transition), border-color var(--transition);
+  transition: background-color var(--transition), border-color var(--transition), transform var(--transition-press);
 }
 .btn:hover:not(:disabled) { background: var(--color-muted); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -258,6 +260,13 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; accent-
 .btn-danger:hover:not(:disabled) { background: var(--env-prd-bg); }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--color-muted-foreground); min-height: 32px; }
 .btn-ghost:hover:not(:disabled) { color: var(--color-foreground); }
+
+/* 누르는 순간 반응한다 — 클릭(놓을 때)까지 기다리지 않는다 */
+.btn:active:not(:disabled),
+.link-icon:active,
+.chip-remove:active,
+.group-toggle:active,
+.update-badge:active { transform: scale(0.97); }
 
 .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 :focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
@@ -398,6 +407,11 @@ td.col-tags .chips { flex-wrap: nowrap; overflow: hidden; }
 }
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog::backdrop { background: var(--color-backdrop); }
+/* 팝업은 살짝 작게·투명하게 시작해 자리 잡는다 (튀어나오지 않게). 닫힐 때는 바로 사라진다 */
+.dialog[open] { animation: dialog-in 200ms var(--ease-enter); }
+.dialog[open]::backdrop { animation: backdrop-in 200ms ease-out; }
+@keyframes dialog-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes backdrop-in { from { opacity: 0; } }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-2); }
 .dialog-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
 .dialog-foot {
@@ -500,4 +514,11 @@ td.col-tags .chips { flex-wrap: nowrap; overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+  /* 크기 변화 없이 짧은 페이드만 남긴다 */
+  .dialog[open] { animation-name: backdrop-in; }
+  .btn:active:not(:disabled),
+  .link-icon:active,
+  .chip-remove:active,
+  .group-toggle:active,
+  .update-badge:active { transform: none; }
 }
