@@ -30,13 +30,23 @@ fn trailing_semicolon_count(s: &str) -> usize {
     s.chars().rev().take_while(|c| *c == ';').count()
 }
 
+/// 출력 말미에 기대하는 `;` 개수.
+/// 종결자가 없으면 새로 붙인 1개, 이미 있으면 입력 그대로(`;;` 입력은 `;;` 유지 — 5b).
+fn expected_trailing(ddl: &str) -> usize {
+    if ends_with_terminator(ddl) {
+        trailing_semicolon_count(ddl.trim_end())
+    } else {
+        1
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(100))]
 
     // Property 5 (5a): 임의의 DDL 입력에 대해 apply_sql_terminator의 결과는
     // 정확히 하나의 `;`(또는 `);`)로 끝난다.
     // - trim_end 이후 말미가 `;` 또는 `);`
-    // - 말미 `;` 개수는 정확히 1 (이중 `;;` 없음)
+    // - 말미 `;` 개수는 새로 붙인 1개, 또는 입력이 이미 종결됐으면 입력과 동일 (덧붙임 없음)
     // MySQL / PostgreSQL 양쪽 모두 동일한 종결 규칙을 공유한다.
     #[test]
     fn apply_always_ends_with_single_terminator_mysql(
@@ -49,9 +59,9 @@ proptest! {
         );
         prop_assert_eq!(
             trailing_semicolon_count(&out),
-            1,
-            "출력 말미의 `;` 개수가 1이 아님(이중 `;;` 가능성): out={:?}",
-            out,
+            expected_trailing(&ddl),
+            "출력 말미의 `;` 개수가 기대와 다름(이중 `;;` 추가 가능성): ddl={:?}, out={:?}",
+            ddl, out,
         );
     }
 
@@ -66,9 +76,9 @@ proptest! {
         );
         prop_assert_eq!(
             trailing_semicolon_count(&out),
-            1,
-            "출력 말미의 `;` 개수가 1이 아님(이중 `;;` 가능성): out={:?}",
-            out,
+            expected_trailing(&ddl),
+            "출력 말미의 `;` 개수가 기대와 다름(이중 `;;` 추가 가능성): ddl={:?}, out={:?}",
+            ddl, out,
         );
     }
 
