@@ -388,12 +388,36 @@ mod tests {
         }
     }
 
+    const ETXTBSY: i32 = 26;
+    const PROBE_ARG: &str = "__probe";
+    const PROBE_RETRIES: u32 = 100;
+    const PROBE_WAIT: Duration = Duration::from_millis(10);
+
     /// 인자를 무시하는 가짜 ssh 스크립트
     fn fake_ssh(dir: &Path, body: &str) -> PathBuf {
         let path = dir.join("fake-ssh");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        let script = format!("#!/bin/sh\n[ \"$1\" = {PROBE_ARG} ] && exit 0\n{body}\n");
+        std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        wait_until_executable(&path);
         path
+    }
+
+    /// 병렬 테스트가 fork 하는 순간 방금 쓴 파일의 쓰기 fd 가 자식에게 잠깐 넘어가
+    /// exec 가 ETXTBSY(Text file busy)로 실패할 수 있다(Linux). 한 번 실행에 성공하면
+    /// 그 fd 를 쥔 프로세스가 없다는 뜻이라 이후 실행은 안전하다.
+    fn wait_until_executable(path: &Path) {
+        for _ in 0..PROBE_RETRIES {
+            match std::process::Command::new(path).arg(PROBE_ARG).status() {
+                Ok(status) => {
+                    assert!(status.success(), "fake ssh probe failed: {status}");
+                    return;
+                }
+                Err(e) if e.raw_os_error() == Some(ETXTBSY) => std::thread::sleep(PROBE_WAIT),
+                Err(e) => panic!("fake ssh probe failed: {e}"),
+            }
+        }
+        panic!("fake ssh stayed busy: {}", path.display());
     }
 
     fn lines(events: &Mutex<Vec<BatchEvent>>) -> Vec<String> {
