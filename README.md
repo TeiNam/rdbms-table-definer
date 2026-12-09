@@ -114,7 +114,7 @@ Save your database connections once, group them by environment (prd / stg / dev)
 - **Settings**
   - Language: 한국어 / English. On first launch it follows the OS language. When you change it, the screen, menus, and app error messages switch immediately. The CLI log lines are not translated (they are Korean only).
   - Update check: Compares the latest GitHub release with the app version, and if there is a newer version, opens the release page in the browser.
-  - The automatic check at startup is on by default. A badge appears at the top only when there is a new version.
+  - The automatic check at startup is on by default. A badge appears at the right end of the footer only when there is a new version.
   - The only outbound request is to the GitHub API, and no personal information is sent.
   - If the repository is private, the unauthenticated GitHub API cannot see releases, so the check is shown as failed (the automatic check fails silently).
   - Releases include desktop installers ([see Installation](#desktop-app-installers)).

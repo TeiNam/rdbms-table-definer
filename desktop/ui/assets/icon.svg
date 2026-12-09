@@ -1,42 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Table Definer 아이콘 원본: 테이블(헤더 행 + 키 열 + 데이터 행). `npx tauri icon` 으로 모든 크기를 생성한다 -->
+  <!-- Table Definer 아이콘 원본: 테이블(헤더 행 + 키 열 + 데이터 행)만 캔버스 가득. `npx tauri icon` 으로 모든 크기를 생성한다 -->
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1E3A5F" />
-      <stop offset="1" stop-color="#0F2742" />
-    </linearGradient>
     <clipPath id="card">
       <rect x="212" y="262" width="600" height="500" rx="56" />
     </clipPath>
   </defs>
 
-  <!-- 배경: macOS 규격 824px 영역, 밝은 Dock 에서도 윤곽이 보이도록 옅은 테두리 -->
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" />
-  <rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="4" />
+  <g transform="translate(16 99) scale(1.65333) translate(-212 -262)">
+    <!-- 테이블 카드 -->
+    <g clip-path="url(#card)">
+      <rect x="212" y="262" width="600" height="500" fill="#FFFFFF" />
+      <!-- 헤더 행 -->
+      <rect x="212" y="262" width="600" height="120" fill="#22C55E" />
+      <rect x="252" y="307" width="80" height="30" rx="15" fill="#0F2742" fill-opacity="0.55" />
+      <rect x="412" y="307" width="220" height="30" rx="15" fill="#0F2742" fill-opacity="0.55" />
+      <!-- 열 구분선 -->
+      <rect x="367" y="382" width="10" height="380" fill="#CBD5E1" />
+      <!-- 행 구분선 -->
+      <rect x="212" y="503" width="600" height="10" fill="#CBD5E1" />
+      <rect x="212" y="630" width="600" height="10" fill="#CBD5E1" />
+    </g>
 
-  <!-- 테이블 카드 -->
-  <g clip-path="url(#card)">
-    <rect x="212" y="262" width="600" height="500" fill="#FFFFFF" fill-opacity="0.95" />
-    <!-- 헤더 행 -->
-    <rect x="212" y="262" width="600" height="120" fill="#22C55E" />
-    <rect x="252" y="307" width="80" height="30" rx="15" fill="#0F2742" fill-opacity="0.55" />
-    <rect x="412" y="307" width="220" height="30" rx="15" fill="#0F2742" fill-opacity="0.55" />
-    <!-- 열 구분선 -->
-    <rect x="367" y="382" width="10" height="380" fill="#CBD5E1" />
-    <!-- 행 구분선 -->
-    <rect x="212" y="503" width="600" height="10" fill="#CBD5E1" />
-    <rect x="212" y="630" width="600" height="10" fill="#CBD5E1" />
+    <!-- 키 열: 첫 행은 PK 열쇠 -->
+    <circle cx="276" cy="443" r="24" fill="none" stroke="#F59E0B" stroke-width="14" />
+    <rect x="296" y="436" width="44" height="14" rx="7" fill="#F59E0B" />
+    <rect x="322" y="436" width="14" height="28" rx="7" fill="#F59E0B" />
+    <rect x="262" y="555" width="70" height="26" rx="13" fill="#CBD5E1" />
+    <rect x="262" y="682" width="70" height="26" rx="13" fill="#CBD5E1" />
+
+    <!-- 데이터 행 -->
+    <rect x="412" y="429" width="300" height="30" rx="15" fill="#64748B" />
+    <rect x="412" y="555" width="240" height="30" rx="15" fill="#94A3B8" />
+    <rect x="412" y="682" width="280" height="30" rx="15" fill="#94A3B8" />
   </g>
-
-  <!-- 키 열: 첫 행은 PK 열쇠 -->
-  <circle cx="276" cy="443" r="24" fill="none" stroke="#F59E0B" stroke-width="14" />
-  <rect x="296" y="436" width="44" height="14" rx="7" fill="#F59E0B" />
-  <rect x="322" y="436" width="14" height="28" rx="7" fill="#F59E0B" />
-  <rect x="262" y="555" width="70" height="26" rx="13" fill="#CBD5E1" />
-  <rect x="262" y="682" width="70" height="26" rx="13" fill="#CBD5E1" />
-
-  <!-- 데이터 행 -->
-  <rect x="412" y="429" width="300" height="30" rx="15" fill="#64748B" />
-  <rect x="412" y="555" width="240" height="30" rx="15" fill="#94A3B8" />
-  <rect x="412" y="682" width="280" height="30" rx="15" fill="#94A3B8" />
 </svg>
