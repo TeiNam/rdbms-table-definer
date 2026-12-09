@@ -1,25 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Table Definer 아이콘 원본: 테이블(헤더 행 + 키 열 + 데이터 행)만 캔버스 가득. `npx tauri icon` 으로 모든 크기를 생성한다 -->
-  <defs>
-    <clipPath id="card">
-      <rect x="212" y="262" width="600" height="500" rx="56" />
-    </clipPath>
-  </defs>
+  <!-- Table Definer 아이콘 원본: 테이블(헤더 행 + 키 열 + 데이터 행)이 캔버스 전체를 채운다. `npx tauri icon` 으로 모든 크기를 생성한다 -->
+  <!-- 투명 여백 없이 불투명하게 꽉 채운다 — macOS 26+ 는 가장자리가 투명한 아이콘을 회색 판 위에 올리고, 꽉 찬 아이콘만 둥근 사각형으로 자른다 -->
 
-  <g transform="translate(16 99) scale(1.65333) translate(-212 -262)">
-    <!-- 테이블 카드 -->
-    <g clip-path="url(#card)">
-      <rect x="212" y="262" width="600" height="500" fill="#FFFFFF" />
-      <!-- 헤더 행 -->
-      <rect x="212" y="262" width="600" height="120" fill="#22C55E" />
-      <rect x="252" y="307" width="80" height="30" rx="15" fill="#0F2742" fill-opacity="0.55" />
-      <rect x="412" y="307" width="220" height="30" rx="15" fill="#0F2742" fill-opacity="0.55" />
-      <!-- 열 구분선 -->
-      <rect x="367" y="382" width="10" height="380" fill="#CBD5E1" />
-      <!-- 행 구분선 -->
-      <rect x="212" y="503" width="600" height="10" fill="#CBD5E1" />
-      <rect x="212" y="630" width="600" height="10" fill="#CBD5E1" />
-    </g>
+  <!-- 표 본문 + 헤더 띠 (모서리는 OS 가 자른다) -->
+  <rect width="1024" height="1024" fill="#FFFFFF" />
+  <rect width="1024" height="290" fill="#22C55E" />
+
+  <!-- 원래 600x500 테이블 좌표계를 가로 1024 로 키우고 세로 중앙에 둔다 -->
+  <g transform="translate(0 85.5) scale(1.70667) translate(-212 -262)">
+    <!-- 헤더 라벨 -->
+    <rect x="252" y="282" width="80" height="30" rx="15" fill="#0F2742" fill-opacity="0.55" />
+    <rect x="412" y="282" width="220" height="30" rx="15" fill="#0F2742" fill-opacity="0.55" />
+    <!-- 열 구분선 (아래 끝까지) -->
+    <rect x="367" y="382" width="10" height="440" fill="#CBD5E1" />
+    <!-- 행 구분선 -->
+    <rect x="200" y="503" width="624" height="10" fill="#CBD5E1" />
+    <rect x="200" y="630" width="624" height="10" fill="#CBD5E1" />
 
     <!-- 키 열: 첫 행은 PK 열쇠 -->
     <circle cx="276" cy="443" r="24" fill="none" stroke="#F59E0B" stroke-width="14" />

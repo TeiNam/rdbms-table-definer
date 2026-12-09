@@ -465,6 +465,8 @@ td.col-tags .chips { flex-wrap: nowrap; overflow: hidden; }
 .settings-dialog { width: min(520px, 92vw); }
 .about-dialog { width: min(360px, 92vw); }
 .about-body { align-items: center; text-align: center; gap: var(--space-2); }
+/* 아이콘 원본은 꽉 찬 정사각형(OS 가 모서리를 자름) — 앱 안에서는 직접 둥글린다 */
+.about-body img { border-radius: 22%; }
 .about-body h2 { margin: var(--space-2) 0 0; font-size: 18px; }
 .about-body p { margin: 0; }
 .about-links { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
