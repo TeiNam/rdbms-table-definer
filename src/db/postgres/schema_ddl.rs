@@ -263,6 +263,7 @@ pub(super) async fn fetch_schema_ddl(pool: &PgPool, schema: &str) -> Result<Sche
     Ok(SchemaDdl {
         before: before_tables,
         after_tables,
+        is_failed: false,
     })
 }
 

@@ -13,7 +13,7 @@ use td_export::{
     config::{self, CliOverrides},
     db::{DbClient, DbClientEnum},
     export::create_exporter,
-    model::{DbType, OutputFormat, SslMode, TableDef, TlsOptions},
+    model::{DbType, OutputFormat, SchemaDdl, SslMode, TableDef, TlsOptions},
 };
 
 /// 테이블 메타데이터 동시 조회 상한.
@@ -325,7 +325,15 @@ pub async fn run() -> Result<()> {
         if output_format == OutputFormat::Sql {
             match db.get_schema_ddl(schema).await {
                 Ok(ddl) => exporter.set_schema_preamble(schema, ddl),
-                Err(e) => tracing::warn!("{} - 타입/시퀀스 DDL 조회 실패: {}", schema, e),
+                Err(e) => {
+                    tracing::warn!("{} - 타입/시퀀스 DDL 조회 실패: {}", schema, e);
+                    // 파일에 빠졌다는 표시를 남기게 한다 (PostgreSQL 만 쓴다)
+                    let failed = SchemaDdl {
+                        is_failed: true,
+                        ..Default::default()
+                    };
+                    exporter.set_schema_preamble(schema, failed);
+                }
             }
         }
 
