@@ -364,13 +364,20 @@ fn write_sql(
     // FK 는 참조 대상 테이블이 모두 만들어진 뒤 추가 (pg_dump 와 동일)
     let deferred: Vec<String> = deferred.into_iter().map(str::to_string).collect();
     write_section(file, "/* Foreign Keys */", &deferred)?;
-    if db_type == DbType::MySql {
-        writeln!(file, "SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;")?;
-        writeln!(file, "SET SQL_MODE = @OLD_SQL_MODE;")?;
+    match db_type {
+        DbType::MySql => {
+            writeln!(file, "SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;")?;
+            writeln!(file, "SET SQL_MODE = @OLD_SQL_MODE;")?;
+        }
+        // pg_dump 의 끝 줄 `-- PostgreSQL database dump complete` 와 같은 뜻: 작성기가 끝까지 왔다는 표시
+        DbType::Postgres => writeln!(file, "{PG_DUMP_COMPLETE}")?,
     }
 
     Ok(())
 }
+
+/// PostgreSQL SQL 파일의 마지막 줄
+const PG_DUMP_COMPLETE: &str = "/* PostgreSQL database dump complete */";
 
 /// 머리 주석 + 문장들 + 빈 줄 (문장이 없으면 아무것도 쓰지 않는다)
 fn write_section(file: &mut File, label: &str, statements: &[String]) -> std::io::Result<()> {
@@ -463,6 +470,21 @@ mod tests {
             "{out}"
         );
         assert!(!out.contains("FOREIGN_KEY_CHECKS"), "{out}");
+    }
+
+    #[test]
+    fn only_postgres_output_ends_with_dump_complete_marker() {
+        let marker = "/* PostgreSQL database dump complete */";
+        let pg = render(
+            DbType::Postgres,
+            &[table("t", "CREATE TABLE t (x int)", &[])],
+        );
+        assert!(pg.ends_with(&format!("\n\n{marker}\n")), "{pg}");
+        // DDL 조회 실패 표시가 있어도, FK 섹션이 비어 있어도 쓴다
+        let mut failed = table("broken", "", &[]);
+        failed.ddl = None;
+        assert!(render(DbType::Postgres, &[failed]).ends_with(&format!("{marker}\n")));
+        assert!(!render(DbType::MySql, &[]).contains(marker));
     }
 
     #[test]
