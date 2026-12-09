@@ -380,7 +380,7 @@ fn write_sql(
 }
 
 /// 조회에 실패해 빠진 DDL 자리에 남기는 표시 (원인은 실행 로그의 경고)
-const DDL_LOOKUP_FAILED: &str = "/* DDL 조회 실패 — 실행 로그의 경고를 확인하세요 */";
+pub(crate) const DDL_LOOKUP_FAILED: &str = "/* DDL 조회 실패 — 실행 로그의 경고를 확인하세요 */";
 
 /// PostgreSQL SQL 파일의 마지막 줄
 const PG_DUMP_COMPLETE: &str = "/* PostgreSQL database dump complete */";
@@ -414,6 +414,10 @@ fn write_relation<'a>(
             error = %e,
             "위험한 식별자를 포함한 테이블을 SQL 출력에서 스킵"
         );
+        // PostgreSQL 은 빠진 자리를 표시해 불완전한 파일로 판정되게 한다 (이름은 위험하므로 라벨 없이)
+        if db_type == DbType::Postgres {
+            writeln!(file, "{DDL_LOOKUP_FAILED}\n\n")?;
+        }
         return Ok(());
     }
 
@@ -473,6 +477,23 @@ mod tests {
             "{out}"
         );
         assert!(!out.contains("FOREIGN_KEY_CHECKS"), "{out}");
+    }
+
+    #[test]
+    fn unsafe_table_name_leaves_failure_marker_in_postgres_only() {
+        let bad = table("x; DROP TABLE y", "CREATE TABLE t (a int)", &[]);
+        let tables = [table("ok", "CREATE TABLE ok (a int)", &[]), bad];
+        let pg = render(DbType::Postgres, &tables);
+        assert!(
+            pg.contains(&format!(
+                "CREATE TABLE ok (a int);\n\n\n{DDL_LOOKUP_FAILED}\n\n\n"
+            )),
+            "{pg}"
+        );
+        assert!(!pg.contains("DROP TABLE y"), "{pg}");
+        let mysql = render(DbType::MySql, &tables);
+        assert!(!mysql.contains(DDL_LOOKUP_FAILED), "{mysql}");
+        assert!(!mysql.contains("DROP TABLE y"), "{mysql}");
     }
 
     #[test]

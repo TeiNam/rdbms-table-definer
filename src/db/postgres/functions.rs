@@ -10,6 +10,7 @@ use sqlx::PgPool;
 use crate::{
     db::try_get_or_warn,
     error::AppError,
+    export::sql::DDL_LOOKUP_FAILED,
     identifier::{quote_pg_identifier, validate_identifier},
 };
 
@@ -143,16 +144,31 @@ pub(super) async fn fetch_extension_ddl(
         source: e,
     })?;
 
+    let extensions: Vec<(String, String)> = rows
+        .iter()
+        .map(|row| {
+            (
+                try_get_or_warn(row, "name", schema, LABEL),
+                try_get_or_warn(row, "ext_schema", schema, LABEL),
+            )
+        })
+        .collect();
+    Ok(collect_extension_statements(schema, &extensions))
+}
+
+/// 확장별 생성문을 모은다. 만들지 못한 확장 자리에는 실패 표시를 넣어 파일이 불완전함을 알린다.
+fn collect_extension_statements(schema: &str, extensions: &[(String, String)]) -> Vec<String> {
     let mut statements = Vec::new();
-    for row in &rows {
-        let name: String = try_get_or_warn(row, "name", schema, LABEL);
-        let ext_schema: String = try_get_or_warn(row, "ext_schema", schema, LABEL);
-        match build_extension_ddl(schema, &name, &ext_schema) {
+    for (name, ext_schema) in extensions {
+        match build_extension_ddl(schema, name, ext_schema) {
             Ok(ddl) => statements.extend(ddl),
-            Err(e) => tracing::warn!("{schema}: 확장 {name} 생성문 생략: {e}"),
+            Err(e) => {
+                tracing::warn!("{schema}: 확장 {name} 생성문 생략: {e}");
+                statements.push(DDL_LOOKUP_FAILED.to_string());
+            }
         }
     }
-    Ok(statements)
+    statements
 }
 
 /// `CREATE EXTENSION IF NOT EXISTS "x" WITH SCHEMA "s" CASCADE;` (이미 있으면 권한 없이도 통과).
@@ -177,6 +193,23 @@ fn build_extension_ddl(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_extension_ddl_leaves_failure_marker() {
+        let rows = [
+            ("citext".to_string(), "public".to_string()),
+            ("bad\"; DROP".to_string(), "public".to_string()),
+        ];
+        let statements = collect_extension_statements("app", &rows);
+        assert_eq!(
+            statements,
+            [
+                r#"CREATE EXTENSION IF NOT EXISTS "citext" WITH SCHEMA "public" CASCADE;"#
+                    .to_string(),
+                DDL_LOOKUP_FAILED.to_string()
+            ]
+        );
+    }
 
     #[test]
     fn builds_extension_ddl() {
