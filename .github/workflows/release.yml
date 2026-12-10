@@ -16,6 +16,8 @@ on:
       - "LICENSE"
       - ".gitignore"
       - "docs/**"
+  # 수동 실행: `[skip ci]` 로 푸시한 뒤 빈 커밋 없이 릴리즈할 때 (Actions 탭 → Release → Run workflow)
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -29,7 +31,10 @@ jobs:
   # 1단계: patch 버전을 올리고 Cargo.toml/Cargo.lock 커밋 + 태그 푸시
   bump:
     name: Bump version
-    if: "!startsWith(github.event.head_commit.message, 'chore(release):')"
+    # main 에서만 돈다 — bump 가 HEAD 를 main 으로 푸시하므로 다른 브랜치에서 수동 실행하면 안 된다
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      !startsWith(github.event.head_commit.message, 'chore(release):')
     runs-on: ubuntu-latest
     outputs:
       new_version: ${{ steps.bump.outputs.new_version }}
