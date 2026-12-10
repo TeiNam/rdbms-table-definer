@@ -216,6 +216,8 @@ pub struct SchemaDdl {
     pub before: Vec<String>,
     /// 테이블을 모두 만든 뒤·뷰보다 먼저 (테이블 행 타입을 쓰는 PostgreSQL 함수)
     pub after_tables: Vec<String>,
+    /// 조회에 실패했다 — PostgreSQL SQL 파일에 빠졌다는 표시를 남긴다 (원인은 실행 로그의 경고)
+    pub is_failed: bool,
 }
 
 /// SQL 출력용 테이블 DDL

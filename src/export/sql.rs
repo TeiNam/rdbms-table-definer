@@ -343,6 +343,9 @@ fn write_sql(
         DbType::Postgres => "/* Extensions, Types, Sequences & Functions */",
         DbType::MySql => "/* Routines */",
     };
+    if objects.is_failed && db_type == DbType::Postgres {
+        writeln!(file, "{before_label}\n{DDL_LOOKUP_FAILED}\n")?;
+    }
     write_section(file, before_label, &objects.before)?;
 
     // 모든 테이블을 만든 뒤 실행할 문장 (PostgreSQL FK)
@@ -364,13 +367,23 @@ fn write_sql(
     // FK 는 참조 대상 테이블이 모두 만들어진 뒤 추가 (pg_dump 와 동일)
     let deferred: Vec<String> = deferred.into_iter().map(str::to_string).collect();
     write_section(file, "/* Foreign Keys */", &deferred)?;
-    if db_type == DbType::MySql {
-        writeln!(file, "SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;")?;
-        writeln!(file, "SET SQL_MODE = @OLD_SQL_MODE;")?;
+    match db_type {
+        DbType::MySql => {
+            writeln!(file, "SET FOREIGN_KEY_CHECKS = @OLD_FOREIGN_KEY_CHECKS;")?;
+            writeln!(file, "SET SQL_MODE = @OLD_SQL_MODE;")?;
+        }
+        // pg_dump 의 끝 줄 `-- PostgreSQL database dump complete` 와 같은 뜻: 작성기가 끝까지 왔다는 표시
+        DbType::Postgres => writeln!(file, "{PG_DUMP_COMPLETE}")?,
     }
 
     Ok(())
 }
+
+/// 조회에 실패해 빠진 DDL 자리에 남기는 표시 (원인은 실행 로그의 경고)
+pub(crate) const DDL_LOOKUP_FAILED: &str = "/* DDL 조회 실패 — 실행 로그의 경고를 확인하세요 */";
+
+/// PostgreSQL SQL 파일의 마지막 줄
+const PG_DUMP_COMPLETE: &str = "/* PostgreSQL database dump complete */";
 
 /// 머리 주석 + 문장들 + 빈 줄 (문장이 없으면 아무것도 쓰지 않는다)
 fn write_section(file: &mut File, label: &str, statements: &[String]) -> std::io::Result<()> {
@@ -401,6 +414,10 @@ fn write_relation<'a>(
             error = %e,
             "위험한 식별자를 포함한 테이블을 SQL 출력에서 스킵"
         );
+        // PostgreSQL 은 빠진 자리를 표시해 불완전한 파일로 판정되게 한다 (이름은 위험하므로 라벨 없이)
+        if db_type == DbType::Postgres {
+            writeln!(file, "{DDL_LOOKUP_FAILED}\n\n")?;
+        }
         return Ok(());
     }
 
@@ -410,10 +427,7 @@ fn write_relation<'a>(
     match t.ddl.as_deref() {
         Some(ddl) => writeln!(file, "{}\n\n", Terminator::from_db_type(db_type).apply(ddl))?,
         // DDL 조회에 실패한 테이블 — 빈 `;` 대신 빠졌다는 표시를 남긴다 (원인은 실행 로그의 경고)
-        None => writeln!(
-            file,
-            "/* DDL 조회 실패 — 실행 로그의 경고를 확인하세요 */\n\n"
-        )?,
+        None => writeln!(file, "{DDL_LOOKUP_FAILED}\n\n")?,
     }
     deferred.extend(t.ddl_after.iter().map(String::as_str));
     Ok(())
@@ -466,12 +480,75 @@ mod tests {
     }
 
     #[test]
+    fn unsafe_table_name_leaves_failure_marker_in_postgres_only() {
+        let bad = table("x; DROP TABLE y", "CREATE TABLE t (a int)", &[]);
+        let tables = [table("ok", "CREATE TABLE ok (a int)", &[]), bad];
+        let pg = render(DbType::Postgres, &tables);
+        assert!(
+            pg.contains(&format!(
+                "CREATE TABLE ok (a int);\n\n\n{DDL_LOOKUP_FAILED}\n\n\n"
+            )),
+            "{pg}"
+        );
+        assert!(!pg.contains("DROP TABLE y"), "{pg}");
+        let mysql = render(DbType::MySql, &tables);
+        assert!(!mysql.contains(DDL_LOOKUP_FAILED), "{mysql}");
+        assert!(!mysql.contains("DROP TABLE y"), "{mysql}");
+    }
+
+    #[test]
+    fn failed_schema_objects_leave_marker_in_postgres_only() {
+        let failed = SchemaDdl {
+            is_failed: true,
+            ..Default::default()
+        };
+        let render_with = |db_type| {
+            let mut file = tempfile::tempfile().unwrap();
+            write_sql(&mut file, "s", &failed, &[], db_type).unwrap();
+            use std::io::{Read, Seek};
+            let mut out = String::new();
+            file.rewind().unwrap();
+            file.read_to_string(&mut out).unwrap();
+            out
+        };
+        let pg = render_with(DbType::Postgres);
+        assert!(
+            pg.contains(
+                "/* Extensions, Types, Sequences & Functions */\n\
+                 /* DDL 조회 실패 — 실행 로그의 경고를 확인하세요 */\n\n"
+            ),
+            "{pg}"
+        );
+        assert!(
+            pg.ends_with("/* PostgreSQL database dump complete */\n"),
+            "{pg}"
+        );
+        assert!(!render_with(DbType::MySql).contains("DDL 조회 실패"));
+    }
+
+    #[test]
+    fn only_postgres_output_ends_with_dump_complete_marker() {
+        let marker = "/* PostgreSQL database dump complete */";
+        let pg = render(
+            DbType::Postgres,
+            &[table("t", "CREATE TABLE t (x int)", &[])],
+        );
+        assert!(pg.ends_with(&format!("\n\n{marker}\n")), "{pg}");
+        // DDL 조회 실패 표시가 있어도, FK 섹션이 비어 있어도 쓴다
+        let mut failed = table("broken", "", &[]);
+        failed.ddl = None;
+        assert!(render(DbType::Postgres, &[failed]).ends_with(&format!("{marker}\n")));
+        assert!(!render(DbType::MySql, &[]).contains(marker));
+    }
+
+    #[test]
     fn schema_objects_surround_tables_in_order() {
         use std::io::{Read, Seek};
         let mut file = tempfile::tempfile().unwrap();
         let objects = SchemaDdl {
             before: vec!["CREATE TYPE mood AS ENUM ('ok');".to_string()],
             after_tables: vec!["CREATE FUNCTION s.all_t() RETURNS SETOF s.t ..;".to_string()],
+            ..Default::default()
         };
         let mut v = table("v", "CREATE VIEW s.v AS SELECT * FROM s.all_t()", &[]);
         v.general.table_type = "VIEW".to_string();

@@ -38,6 +38,7 @@ impl MySqlClient {
         Ok(SchemaDdl {
             before,
             after_tables: Vec::new(),
+            is_failed: false,
         })
     }
 
