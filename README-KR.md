@@ -381,6 +381,7 @@ cargo audit                                             # 4. 보안 감사
 - **Release**: `main` 브랜치에 push 시 자동으로 patch 버전 bump + 4개 플랫폼(linux/macos×2/windows) CLI 바이너리 빌드 + 데스크톱 설치 파일(macOS aarch64/Windows/Linux) 빌드 + GitHub Release 생성
   - 다음 번호의 태그가 이미 있으면 건너뜁니다(예: 고아 태그 `v0.1.53` → `v0.1.54`). main 과 태그는 `--atomic` 으로 함께 푸시하고, 릴리즈 실행은 하나씩 차례로 돕니다.
   - 문서만 바뀐 push 는 릴리즈하지 않습니다.
+  - `main` 은 룰셋으로 보호됩니다. 변경은 PR 로만 들어가고, `Check (1.100)`·`Check (stable)`·`Security Audit` 가 통과해야 하며, 삭제와 강제 푸시는 막혀 있습니다. `main` 에 직접 push 할 수 있는 건 GitHub Actions 뿐입니다(릴리즈 버전 올리기 커밋).
   - 새 커밋 없이 릴리즈하려면(예: `[skip ci]` 로 푸시한 뒤) `main` 에서 **Actions → Release → Run workflow** 를 실행합니다.
 
 ## 원본(Go)과의 주요 차이점
