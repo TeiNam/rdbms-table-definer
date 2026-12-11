@@ -381,6 +381,7 @@ cargo audit                                             # 4. Security audit
 - **Release**: On every push to the `main` branch, automatically bumps the patch version, builds CLI binaries for 4 platforms (linux/macos×2/windows) and desktop installers (macOS aarch64, Windows, Linux), and creates a GitHub Release
   - If a tag with the next number already exists, it is skipped (for example, with an orphan tag `v0.1.53`, the next release is `v0.1.54`). `main` and the tag are pushed together with `--atomic`, and release runs execute one at a time.
   - A push that changes only docs does not trigger a release.
+  - `main` is protected by a ruleset: changes go through pull requests only, `Check (1.100)`, `Check (stable)`, and `Security Audit` must pass, and deletion and force pushes are blocked. Only GitHub Actions can push to `main` directly (for the release version-bump commit).
   - To release without a new commit (for example, after pushing with `[skip ci]`), run **Actions → Release → Run workflow** on `main`.
 
 ## Key Differences from the Original (Go)
