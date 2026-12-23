@@ -8,7 +8,7 @@ on:
       - "LICENSE"
       - ".gitignore"
       - "docs/**"
-  # PR 은 항상 돈다 — main 룰셋이 Check·Security Audit 를 필수로 요구하므로, 문서만 바뀐 PR 에서도 결과가 보고되어야 머지할 수 있다
+  # PR 은 항상 돈다 — 문서만 바뀐 PR 도 검사 결과를 남긴다 (나중에 main 룰셋에 필수 체크를 걸어도 머지가 막히지 않게)
   pull_request:
 
 jobs:
