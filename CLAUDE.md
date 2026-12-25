@@ -14,7 +14,7 @@
 - **MSRV 1.100 / edition 2024.** 의존성을 올리면 MSRV 에서 빌드되는지 확인한다. MSRV·edition 을 바꿀 때는 `Cargo.toml`·`.github/workflows/ci.yml` 매트릭스·README 를 함께 고친다.
 - **출력 바이트 호환.** 원본 Go 구현([sizzlei/TD-EXPORT](https://github.com/sizzlei/TD-EXPORT))과 출력이 바이트 단위로 같아야 한다. 의도된 차이는 README "출력 호환성" 절에 적힌 것뿐이다 — 새 차이를 만들면 그 절에도 추가한다.
 - **비밀번호는 CLI 플래그로 받지 않는다** (`rpassword` 프롬프트만 사용). 로그·에러 메시지에 남기지 않는다.
-- **버전은 손으로 올리지 않는다.** `main` 에 push 되면 `release.yml` 이 patch 버전을 올리고(`chore(release): …` 커밋), 태그를 달고, 바이너리를 만든다.
+- **버전은 손으로 올리지 않는다.** `main` 에 push 되면 Gitea 의 `.gitea/workflows/release.yml` 이 patch 버전을 올리고(`chore(release): …` 커밋) 태그를 단다. 태그가 GitHub 로 미러링되면 `.github/workflows/release.yml` 이 바이너리를 만들고, 그 릴리즈를 Gitea 가 복사한다. **태그는 GitHub 에서 만들지 않는다** — 다음 미러 때 지워진다.
 
 ## 검증 (CI 와 동일 — 푸시 전에 통과시킨다)
 

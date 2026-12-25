@@ -1,0 +1,50 @@
+name: Desktop
+
+# 데스크톱 앱(Tauri)이 macOS 에서 빌드되고 단위 테스트가 통과하는지 확인한다.
+# Windows·Linux 는 미러된 브랜치에서 GitHub 의 .github/workflows/desktop.yml 이 확인한다(Gitea 에 Windows 러너가 없다).
+# 키체인 연동(ignored 테스트)은 CI 에서 돌리지 않는다.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".gitea/workflows/desktop.yml"
+
+concurrency:
+  group: desktop-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # 러너로 쓰는 맥의 메모리(16GB)에 맞춰 병렬 작업 수를 줄인다
+  CARGO_BUILD_JOBS: "4"
+
+jobs:
+  build:
+    name: Build (macOS)
+    # Mac mini 의 host 모드 러너라 Node 와 Rust 는 그 맥에 설치된 것을 쓴다
+    runs-on: macos-arm64
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      # launchd 로 뜬 러너의 PATH 에는 rustup 의 cargo 가 없다
+      - name: Add rustup to PATH
+        run: echo "/opt/homebrew/opt/rustup/bin" >> "$GITHUB_PATH"
+
+      - name: npm ci
+        working-directory: desktop
+        run: npm ci
+
+      # beforeBuildCommand(prepare-sidecar)가 루트 CLI 를 릴리즈 빌드해 사이드카로 복사한다
+      - name: Build app (no bundle)
+        working-directory: desktop
+        run: npm run tauri build -- --no-bundle
+
+      - name: Unit tests
+        working-directory: desktop/src-tauri
+        run: cargo test

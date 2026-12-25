@@ -1,118 +1,22 @@
 name: Release
 
-# main 브랜치에 push 될 때마다 자동으로 patch 버전을 올려 태그를 붙이고
-# 플랫폼별 릴리즈 바이너리를 만들어 GitHub Release에 업로드한다.
-#
-# 무한 루프 방지: 버전 bump 커밋 메시지는 `chore(release): ...` 로 시작하며
-# 이 워크플로는 해당 커밋을 스킵한다. 또한 기본 `GITHUB_TOKEN`으로 생성한
-# push는 새 워크플로를 트리거하지 않으므로 중복 실행 위험도 없다.
+# Gitea(원본)가 붙인 v* 태그가 푸시 미러로 넘어오면 플랫폼별 릴리즈 파일을 빌드해 GitHub Release 에 올린다.
+# 버전 올리기와 태그는 .gitea/workflows/release.yml 이 하고, 이 릴리즈도 그쪽이 Gitea 로 복사한다.
 on:
   push:
-    branches:
-      - main
-    # 문서/메타 파일만 바뀐 push는 릴리즈하지 않는다 (버전 bump 불필요).
-    paths-ignore:
-      - "**/*.md"
-      - "LICENSE"
-      - ".gitignore"
-      - "docs/**"
-  # 수동 실행: `[skip ci]` 로 푸시한 뒤 빈 커밋 없이 릴리즈할 때 (Actions 탭 → Release → Run workflow)
-  workflow_dispatch:
+    tags: ["v*"]
 
 permissions:
   contents: write
 
-# 릴리즈 실행끼리 겹치면 버전·태그가 경합한다 — 하나씩 차례로 (취소하지 않음)
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # 1단계: patch 버전을 올리고 Cargo.toml/Cargo.lock 커밋 + 태그 푸시
-  bump:
-    name: Bump version
-    # main 에서만 돈다 — bump 가 HEAD 를 main 으로 푸시하므로 다른 브랜치에서 수동 실행하면 안 된다
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      !startsWith(github.event.head_commit.message, 'chore(release):')
-    runs-on: ubuntu-latest
-    outputs:
-      new_version: ${{ steps.bump.outputs.new_version }}
-      new_tag: ${{ steps.bump.outputs.new_tag }}
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Determine next version
-        id: bump
-        shell: bash
-        run: |
-          set -euo pipefail
-          CURRENT=$(grep -E '^version[[:space:]]*=' Cargo.toml | head -1 | sed -E 's/.*"(.+)".*/\1/')
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
-          # 이미 있는 태그는 건너뛴다 (예전 실행이 태그만 남기고 main 푸시에 실패한 경우)
-          EXISTING=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||')
-          NEW_PATCH=$((PATCH + 1))
-          while grep -qx "v$MAJOR.$MINOR.$NEW_PATCH" <<< "$EXISTING"; do
-            echo "skip existing tag v$MAJOR.$MINOR.$NEW_PATCH"
-            NEW_PATCH=$((NEW_PATCH + 1))
-          done
-          NEW_VERSION="$MAJOR.$MINOR.$NEW_PATCH"
-          NEW_TAG="v$NEW_VERSION"
-          echo "current=$CURRENT"
-          echo "new_version=$NEW_VERSION"
-          echo "new_tag=$NEW_TAG"
-          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "new_tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Update Cargo.toml version
-        shell: bash
-        run: |
-          set -euo pipefail
-          # BSD/GNU sed 호환: awk로 첫 번째 version 라인만 치환
-          awk -v v="${{ steps.bump.outputs.new_version }}" '
-            BEGIN { updated = 0 }
-            /^version[[:space:]]*=/ && !updated { print "version = \"" v "\""; updated = 1; next }
-            { print }
-          ' Cargo.toml > Cargo.toml.new
-          mv Cargo.toml.new Cargo.toml
-          cargo update -p td-export
-          # 데스크톱 앱 버전도 CLI 와 같은 번호로 (업데이트 확인이 같은 릴리즈 태그와 비교한다)
-          awk -v v="${{ steps.bump.outputs.new_version }}" '
-            BEGIN { updated = 0 }
-            /^version[[:space:]]*=/ && !updated { print "version = \"" v "\""; updated = 1; next }
-            { print }
-          ' desktop/src-tauri/Cargo.toml > desktop/src-tauri/Cargo.toml.new
-          mv desktop/src-tauri/Cargo.toml.new desktop/src-tauri/Cargo.toml
-          awk -v v="${{ steps.bump.outputs.new_version }}" '
-            prev == "name = \"td-export-desktop\"" && /^version = / { print "version = \"" v "\""; prev = $0; next }
-            { print; prev = $0 }
-          ' desktop/src-tauri/Cargo.lock > desktop/src-tauri/Cargo.lock.new
-          mv desktop/src-tauri/Cargo.lock.new desktop/src-tauri/Cargo.lock
-
-      - name: Configure git identity
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Commit, tag, push
-        run: |
-          git add Cargo.toml Cargo.lock desktop/src-tauri/Cargo.toml desktop/src-tauri/Cargo.lock
-          git commit -m "chore(release): ${{ steps.bump.outputs.new_version }}"
-          git tag -a "${{ steps.bump.outputs.new_tag }}" -m "Release ${{ steps.bump.outputs.new_version }}"
-          # main 과 태그를 한 번에 — 한쪽만 올라가 태그가 고아로 남지 않게
-          git push --atomic origin HEAD:main "refs/tags/${{ steps.bump.outputs.new_tag }}"
-
-  # 2단계: 플랫폼별 릴리즈 바이너리 빌드
+  # 1단계: 플랫폼별 릴리즈 바이너리 빌드
   build:
     name: Build ${{ matrix.target }}
-    needs: bump
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -138,8 +42,8 @@ jobs:
       - name: Checkout tagged source
         uses: actions/checkout@v7
         with:
-          # bump 잡이 생성한 태그 커밋을 기준으로 빌드하여 Cargo.toml 새 버전을 반영
-          ref: ${{ needs.bump.outputs.new_tag }}
+          # Gitea 가 만든 태그 커밋을 기준으로 빌드한다 (Cargo.toml 에 새 버전이 들어 있다)
+          ref: ${{ github.ref_name }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -170,10 +74,9 @@ jobs:
           path: ${{ matrix.archive }}
           if-no-files-found: error
 
-  # 2-1단계: 데스크톱 앱(Tauri) 설치 파일 빌드. 코드 서명은 하지 않는다 (README 설치 절 참고)
+  # 1-1단계: 데스크톱 앱(Tauri) 설치 파일 빌드. 코드 서명은 하지 않는다 (README 설치 절 참고)
   desktop:
     name: Desktop ${{ matrix.os }}
-    needs: bump
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -184,7 +87,7 @@ jobs:
       - name: Checkout tagged source
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.bump.outputs.new_tag }}
+          ref: ${{ github.ref_name }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -208,7 +111,7 @@ jobs:
         working-directory: desktop
         run: npm ci
 
-      # 버전은 bump 잡이 올린 desktop/src-tauri/Cargo.toml 을 따른다 (tauri.conf.json 에 version 없음)
+      # 버전은 Gitea 의 bump 잡이 올린 desktop/src-tauri/Cargo.toml 을 따른다 (tauri.conf.json 에 version 없음)
       - name: Build installers
         working-directory: desktop
         run: npm run tauri build
@@ -233,22 +136,36 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # 3단계: 모든 바이너리를 모아 GitHub Release 생성
+  # 2단계: 모든 바이너리를 모아 GitHub Release 생성
   publish:
     name: Publish release
-    needs: [bump, build, desktop]
+    needs: [build, desktop]
     runs-on: ubuntu-latest
     steps:
+      # 릴리즈 노트에 이전 태그부터의 커밋을 적는다
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
+      # 파일까지 다 올린 뒤에 공개된다(gh 가 초안으로 만들고 마지막에 게시) — Gitea 가 덜 올라간 릴리즈를 복사하지 않는다
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ needs.bump.outputs.new_tag }}
-          name: ${{ needs.bump.outputs.new_tag }}
-          files: artifacts/*
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prev=$(git tag -l 'v*' --sort=-v:refname | grep -vx "$TAG" | head -1)
+          {
+            echo "## What's Changed"
+            git log --no-merges --pretty='- %s' "${prev:+$prev..}$TAG" | grep -v '^- chore(release):' || true
+            echo
+            echo "**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$prev...$TAG"
+          } > notes.md
+          gh release create "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md

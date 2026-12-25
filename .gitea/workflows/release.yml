@@ -1,0 +1,134 @@
+name: Release
+
+# main 에 push 될 때마다 patch 버전을 올려 태그를 붙인다. 푸시 미러가 그 태그를 GitHub 로 보내면
+# .github/workflows/release.yml 이 플랫폼별 파일을 빌드해 GitHub Release 를 만들고, 여기서 그 릴리즈를 Gitea 로 복사한다.
+# (Gitea 에 Windows 러너가 없어 빌드는 GitHub 가 맡는다. 앱의 업데이트 확인도 GitHub Releases 를 본다.)
+#
+# 태그는 반드시 여기서 만든다 — GitHub 에만 있는 태그는 다음 미러 때 지워진다.
+# 무한 루프 방지: 자동 토큰으로 한 push 는 워크플로를 다시 돌리지 않고, `chore(release):` 커밋은 건너뛴다.
+# 저장소 시크릿 MIRROR_GITHUB_TOKEN 이 필요하다(GitHub API 조회용).
+on:
+  push:
+    branches:
+      - main
+    # 문서/메타 파일만 바뀐 push는 릴리즈하지 않는다 (버전 bump 불필요).
+    paths-ignore:
+      - "**/*.md"
+      - "LICENSE"
+      - ".gitignore"
+      - "docs/**"
+      - ".gitea/**"
+  workflow_dispatch:
+    inputs:
+      sync_only:
+        description: 새 버전을 내지 않고 GitHub 에만 있는 릴리즈를 Gitea 로 복사한다
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# 릴리즈 실행끼리 겹치면 버전·태그가 경합한다 — 하나씩 차례로 (취소하지 않음)
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # 1단계: patch 버전을 올리고 Cargo.toml/Cargo.lock 커밋 + 태그 푸시
+  bump:
+    name: Bump version
+    # main 에서만 돈다 — bump 가 HEAD 를 main 으로 푸시하므로 다른 브랜치에서 수동 실행하면 안 된다
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      inputs.sync_only != true && inputs.sync_only != 'true' &&
+      !startsWith(github.event.head_commit.message, 'chore(release):')
+    runs-on: ubuntu-latest
+    outputs:
+      new_version: ${{ steps.bump.outputs.new_version }}
+      new_tag: ${{ steps.bump.outputs.new_tag }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Determine next version
+        id: bump
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT=$(grep -E '^version[[:space:]]*=' Cargo.toml | head -1 | sed -E 's/.*"(.+)".*/\1/')
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+          # 이미 있는 태그는 건너뛴다 (예전 실행이 태그만 남기고 main 푸시에 실패한 경우)
+          EXISTING=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||')
+          NEW_PATCH=$((PATCH + 1))
+          while grep -qx "v$MAJOR.$MINOR.$NEW_PATCH" <<< "$EXISTING"; do
+            echo "skip existing tag v$MAJOR.$MINOR.$NEW_PATCH"
+            NEW_PATCH=$((NEW_PATCH + 1))
+          done
+          NEW_VERSION="$MAJOR.$MINOR.$NEW_PATCH"
+          NEW_TAG="v$NEW_VERSION"
+          echo "current=$CURRENT"
+          echo "new_version=$NEW_VERSION"
+          echo "new_tag=$NEW_TAG"
+          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "new_tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Update Cargo.toml version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # BSD/GNU sed 호환: awk로 첫 번째 version 라인만 치환
+          awk -v v="${{ steps.bump.outputs.new_version }}" '
+            BEGIN { updated = 0 }
+            /^version[[:space:]]*=/ && !updated { print "version = \"" v "\""; updated = 1; next }
+            { print }
+          ' Cargo.toml > Cargo.toml.new
+          mv Cargo.toml.new Cargo.toml
+          cargo update -p td-export
+          # 데스크톱 앱 버전도 CLI 와 같은 번호로 (업데이트 확인이 같은 릴리즈 태그와 비교한다)
+          awk -v v="${{ steps.bump.outputs.new_version }}" '
+            BEGIN { updated = 0 }
+            /^version[[:space:]]*=/ && !updated { print "version = \"" v "\""; updated = 1; next }
+            { print }
+          ' desktop/src-tauri/Cargo.toml > desktop/src-tauri/Cargo.toml.new
+          mv desktop/src-tauri/Cargo.toml.new desktop/src-tauri/Cargo.toml
+          awk -v v="${{ steps.bump.outputs.new_version }}" '
+            prev == "name = \"td-export-desktop\"" && /^version = / { print "version = \"" v "\""; prev = $0; next }
+            { print; prev = $0 }
+          ' desktop/src-tauri/Cargo.lock > desktop/src-tauri/Cargo.lock.new
+          mv desktop/src-tauri/Cargo.lock.new desktop/src-tauri/Cargo.lock
+
+      - name: Configure git identity
+        run: |
+          git config user.name "gitea-actions"
+          git config user.email "teabot@gitea.io"
+
+      - name: Commit, tag, push
+        run: |
+          git add Cargo.toml Cargo.lock desktop/src-tauri/Cargo.toml desktop/src-tauri/Cargo.lock
+          git commit -m "chore(release): ${{ steps.bump.outputs.new_version }}"
+          git tag -a "${{ steps.bump.outputs.new_tag }}" -m "Release ${{ steps.bump.outputs.new_version }}"
+          # main 과 태그를 한 번에 — 한쪽만 올라가 태그가 고아로 남지 않게
+          git push --atomic origin HEAD:main "refs/tags/${{ steps.bump.outputs.new_tag }}"
+
+  # 2단계: GitHub 가 만든 릴리즈를 기다렸다가 Gitea 로 복사한다. 앞서 빠진 릴리즈가 있으면 함께 채운다
+  sync:
+    name: Copy release from GitHub
+    needs: bump
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Copy releases
+        env:
+          MIRROR_REPOSITORY: TeiNam/rdbms-table-definer
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+        run: scripts/sync-github-releases.sh "${{ needs.bump.outputs.new_tag }}"
