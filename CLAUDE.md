@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-`td-export` — MySQL/PostgreSQL 테이블 정의서를 Excel·Markdown·SQL 로 내보내는 Rust CLI. 사용법·출력 형식은 `README.md`.
+`td-export` — MySQL/PostgreSQL 테이블 정의서를 Excel·Markdown·SQL 로 내보내는 Rust CLI. 소개·설치는 `README.md`, 플래그는 `docs/cli.md`, 출력 형식은 `docs/output-formats.md`.
+
+문서를 고칠 때는 README 세 개(`README.md` 영어 기준, `README.ko.md`, `README.ja.md`)와 `docs/*.md`·`docs/*.ko.md` 짝을 같은 PR 에서 함께 고친다.
 
 ## 구조
 
@@ -11,8 +13,8 @@
 
 ## 불변 제약
 
-- **MSRV 1.100 / edition 2024.** 의존성을 올리면 MSRV 에서 빌드되는지 확인한다. MSRV·edition 을 바꿀 때는 `Cargo.toml`·`.github/workflows/ci.yml` 매트릭스·README 를 함께 고친다.
-- **출력 바이트 호환.** 원본 Go 구현([sizzlei/TD-EXPORT](https://github.com/sizzlei/TD-EXPORT))과 출력이 바이트 단위로 같아야 한다. 의도된 차이는 README "출력 호환성" 절에 적힌 것뿐이다 — 새 차이를 만들면 그 절에도 추가한다.
+- **MSRV 1.100 / edition 2024.** 의존성을 올리면 MSRV 에서 빌드되는지 확인한다. MSRV·edition 을 바꿀 때는 `Cargo.toml`·`.gitea/workflows/ci.yml` 매트릭스·README 를 함께 고친다.
+- **출력 바이트 호환.** 원본 Go 구현([sizzlei/TD-EXPORT](https://github.com/sizzlei/TD-EXPORT))과 출력이 바이트 단위로 같아야 한다. 의도된 차이는 `docs/output-formats.md`(와 `.ko.md`) "출력 호환성" 절에 적힌 것뿐이다 — 새 차이를 만들면 그 절에도 추가한다.
 - **비밀번호는 CLI 플래그로 받지 않는다** (`rpassword` 프롬프트만 사용). 로그·에러 메시지에 남기지 않는다.
 - **버전은 손으로 올리지 않는다.** `main` 에 push 되면 Gitea 의 `.gitea/workflows/release.yml` 이 patch 버전을 올리고(`chore(release): …` 커밋) 태그를 단다. 태그가 GitHub 로 미러링되면 `.github/workflows/release.yml` 이 바이너리를 만들고, 그 릴리즈를 Gitea 가 복사한다. **태그는 GitHub 에서 만들지 않는다** — 다음 미러 때 지워진다.
 
