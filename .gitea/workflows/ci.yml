@@ -14,15 +14,15 @@ permissions:
   contents: read
 
 jobs:
-  # 체크 잡: 포맷, 린트, 테스트, 커버리지를 MSRV(1.100)와 stable 매트릭스에서 수행
-  # MSRV 1.100: 최신 stable 기준 (sqlx 0.9 최소 요구는 1.94)
+  # 체크 잡: 포맷, 린트, 테스트, 커버리지를 MSRV(1.101)와 stable 매트릭스에서 수행
+  # MSRV 1.101: 최신 stable 기준 (sqlx 0.9 최소 요구는 1.94)
   check:
     name: Check (${{ matrix.rust }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        rust: ["1.100", "stable"]
+        rust: ["1.101", "stable"]
     steps:
       - name: Checkout source
         uses: actions/checkout@v7

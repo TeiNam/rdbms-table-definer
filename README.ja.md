@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/github/license/TeiNam/rdbms-table-definer)](LICENSE)
 [![Platforms: macOS, Windows, Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](#quick-start)
 
-![Rust](https://img.shields.io/badge/Rust-1.100+-000000?logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-1.101+-000000?logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2.13-24C8DB?logo=tauri&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-5.7+-4479A1?logo=mysql&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-13--18-4169E1?logo=postgresql&logoColor=white)
@@ -68,7 +68,7 @@ TD_EXPORT_PASSWORD="$DB_PASSWORD" ./td-export --db-type postgres --output excel 
 <details>
 <summary>ソースからビルドする</summary>
 
-Rust 1.100 以降が必要です。
+Rust 1.101 以降が必要です。
 
 ```bash
 git clone https://github.com/TeiNam/rdbms-table-definer.git
